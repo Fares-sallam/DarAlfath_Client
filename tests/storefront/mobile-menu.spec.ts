@@ -78,7 +78,7 @@ test('الموبايل بيعرض نفس العناصر الرئيسية الل�
   await stubMenu(desktop);
   await desktop.goto('/contact');
   const bar = desktop.locator('.site-header__nav');
-  await expect(bar.locator('.nav-dropdown')).toHaveCount(1, { timeout: 20_000 });
+  await expect(bar.locator('.nav-dropdown')).toHaveCount(2, { timeout: 20_000 });
   const onDesktop = await bar.evaluate((el) => [...el.children].map((c) => (c.querySelector('.nav-dropdown__trigger span') ?? c).textContent?.replace(/\s+/g, ' ').trim() ?? ''));
   await desktop.close();
 

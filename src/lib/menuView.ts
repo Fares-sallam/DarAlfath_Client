@@ -4,7 +4,7 @@
  * series / category / section with its own page; a node with nothing under it and no books is left out (an empty
  * door), and anything switched off is left out with everything inside it.
  */
-import type { CatalogNode, ProductLink } from '@/lib/catalogTree';
+import type { CatalogNode, NodeType, ProductLink } from '@/lib/catalogTree';
 import { resolveMenu, type MenuItem, type ResolvedMenuItem } from '@/lib/menuMap';
 import { nodeHref, orderBooks, productIdsUnder } from '@/lib/nodePage';
 import type { ProductItem } from '@/types/store';
@@ -19,6 +19,8 @@ export interface MenuView {
   kind: ResolvedMenuItem['kind'];
   /** The node's page, when the entry is one (to show its count and «عرض كل كتب …»). */
   nodeId: string | null;
+  /** What the node is (a section, series, category or collection); null for the rest. */
+  nodeType: NodeType | null;
   /** How many books the node holds (0 for the rest). */
   count: number;
   children: MenuView[];
@@ -27,7 +29,14 @@ export interface MenuView {
 }
 
 const FIXED_PATHS: Partial<Record<ResolvedMenuItem['kind'], string>> = { home: '/', books: '/books', contact: '/contact' };
-const PREVIEW = 5;
+const PREVIEW = 3;
+
+const THE_TYPE: Record<NodeType, string> = { section: 'القسم', series: 'السلسلة', category: 'التصنيف', collection: 'المجموعة' };
+
+/** The button that opens a node's whole page, named for what it really is: «عرض كل القسم …», «عرض كل السلسلة …», «عرض كل التصنيف …», «عرض كل المجموعة …». */
+export function viewAllLabel(entry: Pick<MenuView, 'nodeType' | 'label'>): string {
+  return entry.nodeType ? `عرض كل ${THE_TYPE[entry.nodeType]} ${entry.label}` : `عرض كل ${entry.label}`;
+}
 
 /** How many flyouts open one after another from a row: its own sub-menus and, last, a list of books (0 = none). */
 export function flyoutDepth(entry: MenuView): number {
@@ -53,7 +62,7 @@ export function buildMenuView(
 
     if (entry.kind === 'group') {
       return children.length === 0 ? null : {
-        key: entry.key, label: entry.label, to: null, external: false, kind: 'group', nodeId: null, count: 0, children, preview: [],
+        key: entry.key, label: entry.label, to: null, external: false, kind: 'group', nodeId: null, nodeType: null, count: 0, children, preview: [],
       };
     }
     if (entry.kind === 'node') {
@@ -62,7 +71,7 @@ export function buildMenuView(
       const books = booksOf(node.id);
       if (books.length === 0 && children.length === 0) return null;
       return {
-        key: entry.key, label: entry.label, to: nodeHref(node), external: false, kind: 'node', nodeId: node.id, count: books.length,
+        key: entry.key, label: entry.label, to: nodeHref(node), external: false, kind: 'node', nodeId: node.id, nodeType: node.type, count: books.length,
         children,
         preview: children.length === 0 ? orderBooks(books, node.id, links, node.books_sort_web).slice(0, PREVIEW) : [],
       };
@@ -71,11 +80,11 @@ export function buildMenuView(
       const url = entry.item?.url?.trim();
       if (!url) return null;
       return {
-        key: entry.key, label: entry.label, to: url, external: !url.startsWith('/'), kind: 'link', nodeId: null, count: 0, children, preview: [],
+        key: entry.key, label: entry.label, to: url, external: !url.startsWith('/'), kind: 'link', nodeId: null, nodeType: null, count: 0, children, preview: [],
       };
     }
     const to = FIXED_PATHS[entry.kind];
-    return to ? { key: entry.key, label: entry.label, to, external: false, kind: entry.kind, nodeId: null, count: 0, children, preview: [] } : null;
+    return to ? { key: entry.key, label: entry.label, to, external: false, kind: entry.kind, nodeId: null, nodeType: null, count: 0, children, preview: [] } : null;
   };
 
   return resolveMenu(items, nodes, 'web').map(build).filter((entry): entry is MenuView => entry !== null);

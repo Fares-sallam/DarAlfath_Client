@@ -67,13 +67,14 @@ test('القايمة بتتبني من خريطة العرض: الرئيسية،
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/contact');
   const bar = mainBar(page);
-  await expect(bar.locator('.nav-dropdown')).toHaveCount(1, { timeout: 20_000 });
+  await expect(bar.locator('.nav-dropdown')).toHaveCount(2, { timeout: 20_000 });
   await expect(bar.getByRole('link', { name: 'الرئيسية', exact: true })).toBeVisible();
-  await expect(bar.getByRole('link', { name: 'سلسلة من غير أبناء' })).toHaveAttribute('href', '/books?series=solo');
+  await expect(bar.getByRole('link', { name: 'سلسلة من غير أبناء', exact: true })).toHaveAttribute('href', '/books?series=solo');
   await expect(bar.getByRole('link', { name: 'تواصل معنا' })).toBeVisible();
   // the order is the map's order
   const labels = await bar.locator(':scope > *').evaluateAll((els) => els.map((el) => el.querySelector('.nav-dropdown__trigger span')?.textContent ?? el.textContent!.trim()));
   expect(labels).toEqual(['الرئيسية', 'سلسلة الاختبار', 'سلسلة من غير أبناء', 'تواصل معنا']);
+  await expect(bar.locator('.nav-dropdown', { hasText: 'سلسلة من غير أبناء' }).locator('.nav-dropdown__trigger svg')).toHaveCount(1);
 });
 
 test('قايمة السلسلة: المجموعة والتلقائي مع بعض، المخفي والفاضي مبيظهروش، ورابط خارجي بيتفتح في تاب جديد', async ({ page }) => {
@@ -90,7 +91,7 @@ test('قايمة السلسلة: المجموعة والتلقائي مع بعض
   await expect(dropdown.getByText('تصنيف مخفي من القايمة')).toHaveCount(0);
   await expect(dropdown.getByRole('link', { name: 'موقع خارجي' })).toHaveAttribute('target', '_blank');
   await expect(dropdown.getByRole('link', { name: 'موقع خارجي' })).toHaveAttribute('href', 'https://example.com/x');
-  await expect(dropdown.getByRole('link', { name: 'عرض كل كتب سلسلة الاختبار' }).first()).toHaveAttribute('href', '/books?series=ser');
+  await expect(dropdown.getByRole('link', { name: 'عرض كل السلسلة سلسلة الاختبار' }).first()).toHaveAttribute('href', '/books?series=ser');
   // a group is a heading, not a link
   await expect(dropdown.locator('span.nav-dropdown__row', { hasText: 'المواد' })).toBeVisible();
   await expect(dropdown.getByRole('link', { name: /^المواد/ })).toHaveCount(0);
@@ -111,6 +112,34 @@ test('كل صفوف القايمة بنفس حجم الخط: عنوان المج
   expect(category).toBe(outside);
 });
 
+test('مدخل من غير أبناء وفيه كتب: بيفتح قايمة بكتبه (٣ بالكتير) وزر «عرض كل …» باسم نوعه الحقيقي', async ({ page }) => {
+  await stubMenu(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/contact');
+  const dropdown = page.locator('.nav-dropdown', { hasText: 'سلسلة من غير أبناء' });
+  await expect(dropdown).toBeVisible({ timeout: 20_000 });
+  await dropdown.hover();
+  const menu = dropdown.locator('.nav-dropdown__menu');
+  await expect(menu.getByRole('link', { name: 'كتاب 9' })).toHaveAttribute('href', '/book/b9');
+  await expect(menu.getByRole('link', { name: 'عرض كل السلسلة سلسلة من غير أبناء' })).toHaveAttribute('href', '/books?series=solo');
+});
+
+test('قايمة كتب التصنيف: ٣ كتب بس، وزر «عرض كل التصنيف …»', async ({ page }) => {
+  await stubMenu(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/contact');
+  const dropdown = page.locator('.nav-dropdown', { hasText: 'سلسلة الاختبار' });
+  await expect(dropdown).toBeVisible({ timeout: 20_000 });
+  await dropdown.hover();
+  const group = dropdown.locator('.nav-flyout__item', { hasText: 'المواد' }).first();
+  await group.locator(':scope > .nav-dropdown__row').hover();
+  const math = group.locator('.nav-flyout__item', { hasText: 'الحساب' });
+  await math.locator(':scope > .nav-dropdown__row').hover();
+  const list = math.locator(':scope > .nav-dropdown__submenu');
+  await expect(list.locator('a:not(.nav-dropdown__view)')).toHaveCount(3);
+  await expect(list.getByRole('link', { name: 'عرض كل التصنيف الحساب' })).toHaveAttribute('href', '/books?node=math');
+});
+
 test('كل مستوى بيفتح اللي بعده جنبه، ومستوى واحد بس مفتوح في المرة', async ({ page }) => {
   await stubMenu(page);
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -129,19 +158,19 @@ test('كل مستوى بيفتح اللي بعده جنبه، ومستوى وا�
   // level 2: the group opens what is inside it (الحساب), and a book list beside it
   await group.locator(':scope > .nav-dropdown__row').hover();
   await expect(groupPanel).toHaveCSS('opacity', '1');
-  await expect(groupPanel.getByText('الحساب')).toBeVisible();
+  await expect(groupPanel.getByText('الحساب', { exact: true })).toBeVisible();
   const math = groupPanel.locator('.nav-flyout__item', { hasText: 'الحساب' });
   await math.locator(':scope > .nav-dropdown__row').hover();
   const books = math.locator(':scope > .nav-dropdown__submenu');
   await expect(books).toHaveCSS('opacity', '1');
-  await expect(books.locator('a:not(.nav-dropdown__view)')).toHaveCount(5); // the first five of its six books
-  await expect(books.getByRole('link', { name: 'عرض التصنيف كاملًا' })).toHaveAttribute('href', '/books?node=math');
+  await expect(books.locator('a:not(.nav-dropdown__view)')).toHaveCount(3); // the first three of its six books
+  await expect(books.getByRole('link', { name: 'عرض كل التصنيف الحساب' })).toHaveAttribute('href', '/books?node=math');
 
   // moving to another row closes that one and opens this one
   await writing.locator(':scope > .nav-dropdown__row').hover();
   await expect(writingPanel).toHaveCSS('opacity', '1');
   await expect(groupPanel).toHaveCSS('opacity', '0');
-  await expect(writingPanel.getByRole('link', { name: 'عرض كل كتب الكتابة' })).toHaveAttribute('href', '/books?node=writing');
+  await expect(writingPanel.getByRole('link', { name: 'عرض كل التصنيف الكتابة' })).toHaveAttribute('href', '/books?node=writing');
 
   // level 3: a row inside it opens its own books
   const rokaa = writingPanel.locator('.nav-flyout__item', { hasText: 'خط الرقعة' });

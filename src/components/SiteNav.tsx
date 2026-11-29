@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronLeft } from 'lucide-react';
 import { Link, NavLink } from 'react-router-dom';
-import { flyoutDepth, type MenuView } from '@/lib/menuView';
+import { flyoutDepth, viewAllLabel, type MenuView } from '@/lib/menuView';
 
 /** One row of a menu: a link, an outside link, or (for a group) a heading that only opens what is inside it. */
 function Row({ item }: { item: MenuView }) {
@@ -26,7 +26,7 @@ function FlyoutList({ items }: { items: MenuView[] }) {
           {item.children.length > 0 ? (
             <div className="nav-flyout__panel" aria-label={`قائمة ${item.label}`}>
               {item.to && item.kind === 'node' ? (
-                <Link to={item.to} className="nav-dropdown__all">عرض كل كتب {item.label}</Link>
+                <Link to={item.to} className="nav-dropdown__all">{viewAllLabel(item)}</Link>
               ) : null}
               <FlyoutList items={item.children} />
             </div>
@@ -35,7 +35,7 @@ function FlyoutList({ items }: { items: MenuView[] }) {
               {item.preview.map((product) => (
                 <Link to={`/book/${product.product_id}`} key={product.product_id}>{product.title}</Link>
               ))}
-              <Link to={item.to} className="nav-dropdown__view">عرض التصنيف كاملًا</Link>
+              <Link to={item.to} className="nav-dropdown__view">{viewAllLabel(item)}</Link>
             </div>
           ) : null}
         </div>
@@ -52,6 +52,23 @@ export default function SiteNav({ entries, flipped }: { entries: MenuView[]; fli
   return (
     <>
       {entries.map((item) => {
+        if (item.children.length === 0 && item.to && item.kind === 'node' && item.preview.length > 0) {
+          // a node with books and nothing under it: a menu of a few of its books, and the button to all of it
+          return (
+            <div className="nav-dropdown" key={item.key} data-series={item.key} data-flyouts="0">
+              <NavLink to={item.to} className="nav-dropdown__trigger">
+                <span>{item.label}</span>
+                <ChevronDown size={16} />
+              </NavLink>
+              <div className="nav-dropdown__menu nav-dropdown__menu--books" aria-label={`قائمة ${item.label}`}>
+                {item.preview.map((product) => (
+                  <Link to={`/book/${product.product_id}`} key={product.product_id}>{product.title}</Link>
+                ))}
+                <Link to={item.to} className="nav-dropdown__view">{viewAllLabel(item)}</Link>
+              </div>
+            </div>
+          );
+        }
         if (item.children.length === 0) {
           if (!item.to) return null;
           if (item.external) return <a key={item.key} href={item.to} target="_blank" rel="noopener noreferrer">{item.label}</a>;
@@ -80,7 +97,7 @@ export default function SiteNav({ entries, flipped }: { entries: MenuView[]; fli
               aria-label={`قائمة ${item.label}`}
             >
               {item.to && item.kind === 'node' ? (
-                <Link to={item.to} className="nav-dropdown__all">عرض كل كتب {item.label}</Link>
+                <Link to={item.to} className="nav-dropdown__all">{viewAllLabel(item)}</Link>
               ) : null}
               <FlyoutList items={item.children} />
             </div>

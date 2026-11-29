@@ -8,7 +8,41 @@
 .nav-dropdown__row--group { cursor: default; }
 /* One size for every row of the menu, at every level. A row that only holds other rows is a <span> (it inherited 16px) while a row that
    goes somewhere is an <a> (12.5px from .site-header__nav a), so the group titles looked bigger than the items under them. */
-.nav-flyout__item > .nav-dropdown__row { font-size: 12.5px; }
+.site-header__nav :is(.nav-dropdown__row, .nav-dropdown__submenu a, .nav-dropdown__menu--books a, .nav-dropdown__all) { font-size: 14px; }
+
+/* A node with books and nothing under it opens a menu of a few of its books (same look as a category's book list) and the button to all of it. */
+.site-header__nav .nav-dropdown__menu--books a {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 13px;
+  color: var(--muted);
+  font-weight: 800;
+  white-space: normal;
+}
+.site-header__nav .nav-dropdown__menu--books a:hover { color: var(--blue-800); background: rgba(6, 81, 158, 0.08); }
+.site-header__nav .nav-dropdown__menu--books .nav-dropdown__view {
+  margin-top: 6px;
+  color: #fff;
+  text-align: center;
+  background: linear-gradient(180deg, #0a4f97, #054180);
+}
+.site-header__nav .nav-dropdown__menu--books .nav-dropdown__view:hover { color: #fff; background: linear-gradient(180deg, #0a4f97, #054180); }
+html.dark .site-header__nav .nav-dropdown__menu--books a {
+  color: #7e97b7;
+  background: transparent;
+  border-bottom: 1px solid rgba(5, 65, 128, 0.5);
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+html.dark .site-header__nav .nav-dropdown__menu--books a:hover { color: #2aa3ab; background: rgba(42, 163, 171, 0.07); }
+html.dark .site-header__nav .nav-dropdown__menu--books .nav-dropdown__view {
+  background: linear-gradient(135deg, #2aa3ab 0%, #067e70 100%);
+  color: #00102a;
+  font-weight: 900;
+  border-radius: 10px;
+  border-bottom: none;
+}
+html.dark .site-header__nav .nav-dropdown__menu--books .nav-dropdown__view:hover { background: linear-gradient(135deg, #93dbe0 0%, #2aa3ab 100%); color: #00102a; }
 .nav-dropdown__trigger--group {
   position: relative;
   color: #13355e;

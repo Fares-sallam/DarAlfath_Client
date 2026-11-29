@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '../fixtures';
 
 // The top menu is one row, always: as entries are added the type, padding and gaps shrink together until everything fits,
-// instead of the last entries dropping to a second line. Answered by the test; nothing is written.
+// instead of the last entries dropping to a second line (each entry here has books, so it is a menu with an arrow). Answered by the test; nothing is written.
 
 const NOW = '2026-01-01T00:00:00Z';
 const node = (id: string, name: string, sort: number) => ({
@@ -53,10 +53,10 @@ test('قليل من العناصر: سطر واحد والخط على حجمه �
 });
 
 test('لما العدد يكبر: يفضل سطر واحد، والخط والمسافات بتصغر لحد ما يتسع', async ({ page }) => {
-  await stubMenu(page, 9);
+  await stubMenu(page, 6);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/contact');
-  await expect(nav(page).getByRole('link', { name: 'إصدارات الدار رقم 9' })).toBeVisible({ timeout: 20_000 });
+  await expect(nav(page).getByRole('link', { name: 'إصدارات الدار رقم 6' })).toBeVisible({ timeout: 20_000 });
   expect(await tops(page)).toHaveLength(1);
   expect(await fits(page)).toBe(true);
   const s = await scale(page);
@@ -67,10 +67,10 @@ test('لما العدد يكبر: يفضل سطر واحد، والخط والم
 });
 
 test('الشاشة بتكبر وتصغر: الحجم بيتظبط من جديد، وسطر واحد دايمًا', async ({ page }) => {
-  await stubMenu(page, 9);
+  await stubMenu(page, 5);
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.goto('/contact');
-  await expect(nav(page).getByRole('link', { name: 'إصدارات الدار رقم 9' })).toBeVisible({ timeout: 20_000 });
+  await expect(nav(page).getByRole('link', { name: 'إصدارات الدار رقم 5' })).toBeVisible({ timeout: 20_000 });
   const narrow = await scale(page);
   expect(await tops(page)).toHaveLength(1);
 

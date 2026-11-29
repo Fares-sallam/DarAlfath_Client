@@ -108,8 +108,8 @@ test('ترتيب الشريط العلوي: بترتيب خريطة العرض �
   const labels = page.locator('.site-header__nav > a, .site-header__nav > .nav-dropdown > .nav-dropdown__trigger');
   await expect.poll(() => labels.count(), { timeout: 20_000 }).toBe(MAP_LABELS.length);
   expect((await labels.evaluateAll((els) => els.map((el) => (el.textContent ?? '').replace(/\s+/g, ' ').trim())))).toEqual(MAP_LABELS);
-  // the two series with categories are menus, the rest plain links
-  await expect(page.locator('.site-header__nav > .nav-dropdown')).toHaveCount(2);
+  // the two series with categories are menus, and so is an entry with books but nothing under it (a few of its books + «عرض كل …»); the rest are plain links
+  await expect(page.locator('.site-header__nav > .nav-dropdown')).toHaveCount(3);
   await expect(page.locator('.site-header__nav > .nav-dropdown > .nav-dropdown__trigger').first()).toHaveText('سلسلة الفتح الرباني');
 });
 
