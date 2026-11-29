@@ -42,6 +42,14 @@ test('صفحة الكتاب: جملة «بتتقرا في التطبيق بس» 
   await expect(note(page)).toContainText('داخل تطبيق دار الفتح فقط');
   await expect(note(page)).toContainText('بنفس حسابك');
   await expect(note(page)).toContainText('لا يوجد تحميل من الموقع');
+  await expect(note(page)).toContainText('يمكنك تحميل التطبيق');
+
+  // «حمّل الآن» opens the links page (the site root: App Store + Google Play) in a new tab
+  const download = note(page).getByTestId('app-download-link');
+  await expect(download).toBeVisible();
+  await expect(download).toHaveText('حمّل الآن');
+  await expect(download).toHaveAttribute('href', '/');
+  await expect(download).toHaveAttribute('target', '_blank');
 
   // back to paper: gone again
   await page.locator('.bk3-var', { hasText: 'مقاس 24*17' }).click();
@@ -84,6 +92,8 @@ test('الدفع (مسجّل دخول): جملة القراءة في التطب�
   await expect(read).toBeVisible({ timeout: 20_000 });
   await expect(read).toContainText('داخل تطبيق دار الفتح فقط');
   await expect(read).toContainText('بنفس هذا الحساب');
+  await expect(read).toContainText('يمكنك تحميل التطبيق');
+  await expect(read.getByTestId('app-download-link')).toHaveAttribute('href', '/');
   await expect(page.locator('.checkout-digital-note')).toHaveCount(0);
 
   // a paper-only cart has nothing to say about reading

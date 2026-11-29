@@ -76,3 +76,18 @@ html.dark .checkout-digital-read {
   background: rgba(42, 163, 171, 0.10);
   border-color: rgba(42, 163, 171, 0.20);
 }
+
+/* «حمّل الآن» under the digital-book notes: the text, then the button below it */
+.digital-note__text { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.digital-note__download {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 6px 16px; border-radius: 999px;
+  font-size: 13px; font-weight: 700; line-height: 1.4; text-decoration: none;
+  color: #fff; background: var(--brand-navy, #054180);
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+.digital-note__download:hover { background: var(--brand-green, #067e70); transform: translateY(-1px); }
+.digital-note__download:focus-visible { outline: 2px solid var(--brand-teal, #2aa3ab); outline-offset: 2px; }
+html.dark .digital-note__download { color: #062a52; background: var(--brand-mint, #dae8e6); }
+html.dark .digital-note__download:hover { background: #fff; }
+@media (prefers-reduced-motion: reduce) { .digital-note__download { transition: none; } .digital-note__download:hover { transform: none; } }

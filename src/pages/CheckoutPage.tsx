@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import AppDownloadLink from '@/components/AppDownloadLink';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Check, CheckCircle2, CreditCard, ExternalLink, Loader2, LogIn, PackageCheck, Phone, Smartphone, Tag, Truck, UserRound, X, Zap } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -866,7 +867,10 @@ export default function CheckoutPage() {
               {hasDigitalItem && !digitalNeedsAccount && (
                 <p className="checkout-digital-read" data-testid="checkout-digital-read" role="note">
                   <Smartphone size={15} aria-hidden="true" />
-                  <span>الكتب الرقمية في سلتك تُقرأ داخل تطبيق دار الفتح فقط، بنفس هذا الحساب بعد الدفع. لا يوجد تحميل من الموقع.</span>
+                  <span className="digital-note__text">
+                    الكتب الرقمية في سلتك تُقرأ داخل تطبيق دار الفتح فقط، بنفس هذا الحساب بعد الدفع. لا يوجد تحميل من الموقع. ويمكنك تحميل التطبيق من هنا لقراءة كتابك.
+                    <AppDownloadLink />
+                  </span>
                 </p>
               )}
 

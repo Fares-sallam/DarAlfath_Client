@@ -1,4 +1,5 @@
 import { Heart, ShoppingBag, Sparkles, BookOpenText, X, Star, Tag, Layers, ChevronLeft, ChevronRight, Share2, QrCode, Smartphone } from 'lucide-react';
+import AppDownloadLink from '@/components/AppDownloadLink';
 import { Link, useParams } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ProductCard from '@/components/ProductCard';
@@ -544,7 +545,10 @@ export default function BookDetailsPage() {
             {selectedVariant?.is_digital && (
               <p className="bk3-digital-note" data-testid="book-digital-note">
                 <Smartphone size={15} aria-hidden="true" />
-                <span>النسخة الرقمية تُقرأ داخل تطبيق دار الفتح فقط، وبنفس حسابك الذي اشتريت به. لا يوجد تحميل من الموقع.</span>
+                <span className="digital-note__text">
+                  النسخة الرقمية تُقرأ داخل تطبيق دار الفتح فقط، وبنفس حسابك الذي اشتريت به. لا يوجد تحميل من الموقع. ويمكنك تحميل التطبيق من هنا لقراءة كتابك.
+                  <AppDownloadLink />
+                </span>
               </p>
             )}
             {!selectedVariant && (
