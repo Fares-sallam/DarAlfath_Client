@@ -8,13 +8,14 @@ import HeroShowcase from '@/components/HeroShowcase';
 import HomePromoBlock from '@/components/HomePromoBlock';
 import StoreDepartments from '@/components/StoreDepartments';
 import PageCursorLight from '@/components/PageCursorLight';
+import LibraryTile from '@/components/LibraryTile';
 import { OrnamentDivider } from '@/components/Ornament';
 import { useReveal } from '@/hooks/useReveal';
 import { useAppearance } from '@/hooks/useAppearance';
 import type { HomeSectionKey } from '@/lib/appearance';
 import {
   useBestSellers,
-  useCatalogVariants,
+  useDigitalProductIds,
   useDiscountedProducts,
   useFeatureBoxes,
   useHomeCategorySections,
@@ -87,13 +88,7 @@ export default function HomePage() {
   );
   // The blocks the owner added (hand-picked books, a rule shelf, a promo strip), ready to draw.
   const tree = useWebTree();
-  const { data: copiesByBook } = useCatalogVariants();
-  const digitalIds = useMemo(() => {
-    if (!copiesByBook) return null;
-    const ids = new Set<string>();
-    for (const [bookId, copies] of copiesByBook) if (copies.some((c) => c.is_digital)) ids.add(bookId);
-    return ids;
-  }, [copiesByBook]);
+  const { ids: digitalIds } = useDigitalProductIds();
   const customViews = useMemo(
     () => buildCustomBlocks(blocks, tree.nodes, tree.links, tree.products, digitalIds),
     [blocks, tree.nodes, tree.links, tree.products, digitalIds],
@@ -236,6 +231,13 @@ export default function HomePage() {
             }
             const view = customViews.get(block.key);
             if (!view) return [];
+            if (view.type === 'tile') {
+              return [entry(block.key, 'custom', (
+                <Reveal key={block.key} data-testid="custom-library-tile" blockKey={block.key}>
+                  <LibraryTile title={view.title} subtitle={view.subtitle} href={view.href} tile={view.tile} />
+                </Reveal>
+              ), look)];
+            }
             if (view.type === 'promo') {
               return [entry(block.key, 'custom', (
                 <Reveal key={block.key} data-testid="custom-promo" blockKey={block.key}>

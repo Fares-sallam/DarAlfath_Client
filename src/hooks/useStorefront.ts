@@ -970,6 +970,18 @@ export function useSiteContent() {
   });
 }
 
+/** The books that have an e-book copy the visitor's country can buy (null while it is being read). */
+export function useDigitalProductIds(): { ids: ReadonlySet<string> | null; isLoading: boolean } {
+  const { data: copiesByBook, isLoading } = useCatalogVariants();
+  const ids = useMemo(() => {
+    if (!copiesByBook) return null;
+    const set = new Set<string>();
+    for (const [bookId, copies] of copiesByBook) if (copies.some((c) => c.is_digital)) set.add(bookId);
+    return set;
+  }, [copiesByBook]);
+  return { ids, isLoading };
+}
+
 export interface FreeShippingOffer {
   /** Minimum order for free shipping on the website; 0 = no offer now. */
   threshold: number;

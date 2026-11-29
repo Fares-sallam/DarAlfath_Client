@@ -190,13 +190,13 @@ test('رف بقاعدة: التصنيف المحذوف لا يوسّع الرف 
   await expect(page.getByRole('heading', { name: 'رف بنطاق محذوف' })).toHaveCount(0);
 });
 
-test('رف الكتب الإلكترونية: بالكتب اللي ليها نسخة رقمية بس، ومن غير رابط «عرض الكل»', async ({ page }) => {
+test('رف الكتب الإلكترونية: بالكتب اللي ليها نسخة رقمية بس، و«عرض الكل» بيفتح صفحة الكتب الإلكترونية', async ({ page }) => {
   await stub(page, [rule('ebooks', 0, 'ebooks', { title_ar: 'مكتبتك الرقمية' }), ...quiet()], { digital: [BOOKS[1], BOOKS[3]] });
   await page.goto('/store');
   const shelf = page.getByTestId('custom-filter-shelf');
   await expect(shelf).toBeVisible({ timeout: 20_000 });
   await expect(shelf.locator('.shelf-rail__item')).toHaveCount(2);
-  await expect(shelf.getByRole('link', { name: 'عرض الكل' })).toHaveCount(0);
+  await expect(shelf.getByRole('link', { name: 'عرض الكل' })).toHaveAttribute('href', /\/books\?ebook=1$/);
 });
 
 test('رف الكتب الإلكترونية: لو نسخ الكتب مش مقروءة مبيترسمش (مبنخمّنش)', async ({ page }) => {

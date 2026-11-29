@@ -14,6 +14,7 @@ import { aliasRedirect } from '@/lib/nodeAliases';
 import {
   useAvailableProductIds,
   useCategories,
+  useDigitalProductIds,
   useProducts,
   useProductExtraCategorySlugs,
   useSeries,
@@ -23,7 +24,7 @@ import { siteOrigin, useSeo } from '@/hooks/useSeo';
 import { booksListSeo } from '@/lib/seo';
 
 /** The filters that go in the address, besides the search words and the order. */
-const FILTER_KEYS = ['category', 'series', 'node', 'author', 'type', 'min', 'max', 'available', 'sale'];
+const FILTER_KEYS = ['category', 'series', 'node', 'author', 'type', 'min', 'max', 'available', 'sale', 'ebook'];
 
 export default function BooksPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -33,6 +34,7 @@ export default function BooksPage() {
   const { data: allSeries = [] } = useSeries();
   const { data: extraCategorySlugs } = useProductExtraCategorySlugs();
   const { data: availableIds } = useAvailableProductIds();
+  const { ids: digitalIds, isLoading: loadingDigital } = useDigitalProductIds();
   const { data: nodes = [], isLoading: loadingNodes } = useCatalogNodes();
   const { data: nodeLinks = [], isLoading: loadingLinks } = useProductNodeLinks();
   const { data: aliases = [] } = useNodeAliases();
@@ -72,7 +74,7 @@ export default function BooksPage() {
   // own welcome text, video and one strip of books for each node under it, as the dashboard set it up.
   const pageNodeId = useMemo(() => {
     const onlyTheNode = !filters.q.trim() && !filters.category && !filters.author && !filters.type &&
-      filters.min == null && filters.max == null && !filters.availableOnly && !filters.saleOnly &&
+      filters.min == null && filters.max == null && !filters.availableOnly && !filters.saleOnly && !filters.ebookOnly &&
       !searchParams.get('sort') && !searchParams.get('view');
     return onlyTheNode ? filters.node || filters.series : '';
   }, [filters, searchParams]);
@@ -100,7 +102,7 @@ export default function BooksPage() {
       seoDescription: (nodePage?.node ?? selectedNode ?? categoryNode)?.seo_description ?? null,
       searched: Boolean(
         filters.q.trim() || filters.type || filters.author || searchParams.get('sort') || searchParams.get('view') ||
-          filters.min != null || filters.max != null || filters.availableOnly || filters.saleOnly,
+          filters.min != null || filters.max != null || filters.availableOnly || filters.saleOnly || filters.ebookOnly,
       ),
     }),
   );
@@ -157,8 +159,9 @@ export default function BooksPage() {
         seriesProductIds: filters.series && !seriesInTree && seriesProductIds ? new Set(seriesProductIds) : null,
         nodeProductIds: treeNodeId ? productIdsUnder(nodes, nodeLinks, treeNodeId) : null,
         availableIds,
+        digitalIds,
       }),
-    [products, filters, extraCategorySlugs, seriesProductIds, seriesInTree, treeNodeId, nodes, nodeLinks, availableIds],
+    [products, filters, extraCategorySlugs, seriesProductIds, seriesInTree, treeNodeId, nodes, nodeLinks, availableIds, digitalIds],
   );
 
   const filtersOn = FILTER_KEYS.some((key) => searchParams.get(key));
@@ -171,7 +174,7 @@ export default function BooksPage() {
         <BooksFilterBar filters={filters} options={options} setParams={setParams} clearFilters={clearFilters} />
       )}
 
-      {isLoading || waitingForNodes || (filters.series && loadingSeriesIds) ? (
+      {isLoading || waitingForNodes || (filters.series && loadingSeriesIds) || (filters.ebookOnly && loadingDigital) ? (
         <section className="page-card page-card--loading" />
       ) : null}
 
@@ -181,12 +184,12 @@ export default function BooksPage() {
 
       {!isLoading && !waitingForNodes && strips && nodePage ? <NodeStrips page={nodePage} /> : null}
 
-      {!isLoading && !waitingForNodes && !strips && !(filters.series && loadingSeriesIds) ? (
+      {!isLoading && !waitingForNodes && !strips && !(filters.series && loadingSeriesIds) && !(filters.ebookOnly && loadingDigital) ? (
         <section>
           {showHero ? null : (
             <SectionHeader
               as="h1"
-              title={selectedNode?.name_ar || selectedSeries?.name || selectedCategory?.name || 'كل الكتب'}
+              title={selectedNode?.name_ar || selectedSeries?.name || selectedCategory?.name || (filters.ebookOnly ? 'الكتب الإلكترونية' : 'كل الكتب')}
               subtitle={`${filtered.length} كتاب مطابق للعرض الحالي`}
             />
           )}
@@ -199,7 +202,7 @@ export default function BooksPage() {
         </section>
       ) : null}
 
-      {!isLoading && !waitingForNodes && !strips && !(filters.series && loadingSeriesIds) && filtered.length === 0 ? (
+      {!isLoading && !waitingForNodes && !strips && !(filters.series && loadingSeriesIds) && !(filters.ebookOnly && loadingDigital) && filtered.length === 0 ? (
         <section className="page-card">
           <div className="empty-state">
             <h3>لا توجد نتائج</h3>

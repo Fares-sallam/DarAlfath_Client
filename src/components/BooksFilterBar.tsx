@@ -90,6 +90,7 @@ export default function BooksFilterBar({
     priceLabel && { key: 'price', text: `السعر: ${priceLabel}`, remove: () => setParams({ min: '', max: '' }) },
     filters.availableOnly && { key: 'available', text: 'متاح فقط', remove: () => setParam('available', '') },
     filters.saleOnly && { key: 'sale', text: 'عروض فقط', remove: () => setParam('sale', '') },
+    filters.ebookOnly && { key: 'ebook', text: 'كتب إلكترونية فقط', remove: () => setParam('ebook', '') },
   ].filter(Boolean) as { key: string; text: string; remove: () => void }[];
 
   return (
@@ -195,6 +196,10 @@ export default function BooksFilterBar({
           <label className="catalog-filters__switch">
             <input type="checkbox" checked={filters.saleOnly} onChange={(e) => setParam('sale', e.target.checked ? '1' : '')} />
             <span>عروض فقط</span>
+          </label>
+          <label className="catalog-filters__switch">
+            <input type="checkbox" checked={filters.ebookOnly} onChange={(e) => setParam('ebook', e.target.checked ? '1' : '')} data-testid="filter-ebook" />
+            <span>كتب إلكترونية فقط</span>
           </label>
         </div>
       </div>

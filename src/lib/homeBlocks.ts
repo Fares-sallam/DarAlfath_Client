@@ -23,8 +23,10 @@ export const PAGE_STRIP_KIND = 'page-strip';
 export const BOOK_SHELF_KIND = 'book-shelf';
 export const FILTER_SHELF_KIND = 'filter-shelf';
 export const PROMO_KIND = 'promo';
-export const CUSTOM_KINDS: readonly string[] = [BOOK_SHELF_KIND, FILTER_SHELF_KIND, PROMO_KIND];
-export type BlockKind = 'standard' | typeof SHELF_KIND | typeof BOOK_SHELF_KIND | typeof FILTER_SHELF_KIND | typeof PROMO_KIND;
+/** A tile for the e-book library (website only): words, an icon and colours chosen in the dashboard; it opens every e-book. */
+export const LIBRARY_TILE_KIND = 'library-tile';
+export const CUSTOM_KINDS: readonly string[] = [BOOK_SHELF_KIND, FILTER_SHELF_KIND, PROMO_KIND, LIBRARY_TILE_KIND];
+export type BlockKind = 'standard' | typeof SHELF_KIND | typeof BOOK_SHELF_KIND | typeof FILTER_SHELF_KIND | typeof PROMO_KIND | typeof LIBRARY_TILE_KIND;
 /** Most books a hand-picked shelf holds (the database guard says the same). */
 export const MAX_PICKED_BOOKS = 40;
 export const newBlockKey = (id: string) => `block:${id}`;
@@ -310,10 +312,126 @@ export function promoOf(config: Record<string, unknown> | null | undefined): Pro
   };
 }
 
+// ─── The e-library tile ──────────────────────────────────────────────────────────────────────────────────────────
+// A block with no books in it: a title and a line, an icon, colours from the brand (or any colour) and the house fonts, set
+// out as a wide strip, a square or a slim bar. It opens the page of every e-book. Website only (the app has its own
+// e-book card). Saved in `config.tile`; everything unreadable falls back to the standard look.
+
+export type TileShape = 'banner' | 'square' | 'compact';
+export const TILE_SHAPES: Record<TileShape, string> = { banner: 'شريط عريض', square: 'مربع', compact: 'شريط مدمج' };
+export type TileFont = 'display' | 'text';
+export const TILE_FONTS: Record<TileFont, string> = { display: 'DIN Next (خط العناوين)', text: 'Bahij (خط النص)' };
+export type TileSize = 'sm' | 'md' | 'lg';
+export const TILE_SIZES: Record<TileSize, string> = { sm: 'صغير', md: 'متوسط', lg: 'كبير' };
+export type TileWeight = 'regular' | 'bold';
+export const TILE_WEIGHTS: Record<TileWeight, string> = { regular: 'عادي', bold: 'عريض' };
+/** Start / end follow the page's direction: in Arabic, start is the right-hand side. */
+export type TileAlign = 'start' | 'center' | 'end';
+export const TILE_ALIGNS: Record<TileAlign, string> = { start: 'يمين', center: 'منتصف', end: 'يسار' };
+export type TileIconKind = 'phone' | 'book' | 'reader' | 'library' | 'logo' | 'image' | 'none';
+export const TILE_ICONS: Record<TileIconKind, string> = {
+  phone: 'هاتف', book: 'كتاب', reader: 'كتاب مفتوح', library: 'مكتبة', logo: 'لوجو الدار', image: 'صورة من عندك', none: 'من غير أيقونة',
+};
+export type TileIconSide = 'start' | 'end';
+export const TILE_ICON_SIDES: Record<TileIconSide, string> = { start: 'يمين الكلام', end: 'يسار الكلام' };
+
+/** The brand's colours by name, the page's own (they follow the light / night theme) and a few neutrals. */
+export const TILE_COLORS: Record<string, { label: string; css: string; /** a plain colour for swatches and the contrast check (null = follows the theme) */ hex: string | null }> = {
+  navy: { label: 'كحلي الدار', css: '#054180', hex: '#054180' },
+  teal: { label: 'تركواز', css: '#2aa3ab', hex: '#2aa3ab' },
+  green: { label: 'أخضر بحري', css: '#067e70', hex: '#067e70' },
+  mint: { label: 'منت', css: '#dae8e6', hex: '#dae8e6' },
+  night: { label: 'كحلي داكن', css: '#0b1b30', hex: '#0b1b30' },
+  white: { label: 'أبيض', css: '#ffffff', hex: '#ffffff' },
+  surface: { label: 'لون الصفحة (يتبدّل ليلي/نهاري)', css: 'var(--surface)', hex: null },
+  text: { label: 'لون الكلام (يتبدّل ليلي/نهاري)', css: 'var(--text)', hex: null },
+};
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+/** A colour setting: the name of a brand colour or `#rrggbb`. */
+export const isTileColor = (v: unknown): v is string => typeof v === 'string' && (v in TILE_COLORS || HEX_COLOR.test(v));
+/** The CSS value of a colour setting (the standard one when it can't be read). */
+export const tileColorCss = (v: unknown, fallback = 'navy'): string => (isTileColor(v) ? (v in TILE_COLORS ? TILE_COLORS[v].css : v.toLowerCase()) : TILE_COLORS[fallback].css);
+const tileHex = (v: string): string | null => (v in TILE_COLORS ? TILE_COLORS[v].hex : HEX_COLOR.test(v) ? v.toLowerCase() : null);
+
+const channelLuminance = (c: number) => { const x = c / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+const luminance = (hex: string) => 0.2126 * channelLuminance(parseInt(hex.slice(1, 3), 16)) + 0.7152 * channelLuminance(parseInt(hex.slice(3, 5), 16)) + 0.0722 * channelLuminance(parseInt(hex.slice(5, 7), 16));
+/** How readable one colour setting is on another (1 to 21; 4.5 is comfortable, 3 the least for big text). Null where a colour follows the theme. */
+export function tileContrast(fg: string, bg: string): number | null {
+  const a = tileHex(fg); const b = tileHex(bg);
+  if (!a || !b) return null;
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return Math.round(((hi + 0.05) / (lo + 0.05)) * 10) / 10;
+}
+
+export interface TileSettings {
+  shape: TileShape;
+  bg: string;
+  fg: string;
+  /** the edge's colour (null = no edge) */
+  border: string | null;
+  font: TileFont;
+  size: TileSize;
+  weight: TileWeight;
+  align: TileAlign;
+  icon: TileIconKind;
+  /** the picture used when the icon is «صورة من عندك» */
+  iconImageUrl: string | null;
+  iconSide: TileIconSide;
+  /** a page of the app's address format that the tile opens instead of the e-book page (the website maps it); null = every e-book */
+  linkUrl: string | null;
+}
+
+export const DEFAULT_TILE: TileSettings = {
+  shape: 'banner', bg: 'navy', fg: 'white', border: null, font: 'display', size: 'md', weight: 'bold', align: 'start',
+  icon: 'phone', iconImageUrl: null, iconSide: 'start', linkUrl: null,
+};
+export const TILE_DEFAULT_TITLE = 'المكتبة الإلكترونية';
+export const TILE_DEFAULT_SUBTITLE = 'كتب إلكترونية تقرأها داخل تطبيق دار الفتح';
+export const MAX_TILE_TITLE = 80;
+export const MAX_TILE_SUBTITLE = 200;
+/** Where «all the e-books» is on the website (the books page filtered to books that have an e-book copy). */
+export const EBOOKS_PAGE = '/books?ebook=1';
+
+const oneOf = <T extends string>(allowed: readonly T[], v: unknown, fallback: T): T => (typeof v === 'string' && (allowed as readonly string[]).includes(v) ? (v as T) : fallback);
+
+/** The tile settings a row carries (anything unreadable counts as the standard one). */
+export function tileOf(config: Record<string, unknown> | null | undefined): TileSettings {
+  const raw = isPlain(config?.tile) ? (config!.tile as Record<string, unknown>) : {};
+  const d = DEFAULT_TILE;
+  const image = text(raw.icon_image_url);
+  const link = text(raw.link_url);
+  return {
+    shape: oneOf(Object.keys(TILE_SHAPES) as TileShape[], raw.shape, d.shape),
+    bg: isTileColor(raw.bg) ? raw.bg : d.bg,
+    fg: isTileColor(raw.fg) ? raw.fg : d.fg,
+    border: isTileColor(raw.border) ? raw.border : null,
+    font: oneOf(Object.keys(TILE_FONTS) as TileFont[], raw.font, d.font),
+    size: oneOf(Object.keys(TILE_SIZES) as TileSize[], raw.size, d.size),
+    weight: oneOf(Object.keys(TILE_WEIGHTS) as TileWeight[], raw.weight, d.weight),
+    align: oneOf(Object.keys(TILE_ALIGNS) as TileAlign[], raw.align, d.align),
+    icon: oneOf(Object.keys(TILE_ICONS) as TileIconKind[], raw.icon, d.icon),
+    iconImageUrl: image && /^https:\/\//.test(image) ? image : null,
+    iconSide: oneOf(Object.keys(TILE_ICON_SIDES) as TileIconSide[], raw.icon_side, d.iconSide),
+    linkUrl: link && link.startsWith('/') && !link.startsWith('//') ? link : null,
+  };
+}
+
+/** The `config` to save for a tile (every choice is written, so a later change of the standard look never moves a saved tile). */
+export function tileConfig(t: TileSettings): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    shape: t.shape, bg: t.bg, fg: t.fg, font: t.font, size: t.size, weight: t.weight, align: t.align, icon: t.icon, icon_side: t.iconSide,
+  };
+  if (t.border) out.border = t.border;
+  if (t.icon === 'image' && t.iconImageUrl) out.icon_image_url = t.iconImageUrl;
+  if (t.linkUrl) out.link_url = t.linkUrl;
+  return { tile: out };
+}
+
 /** The `config` to save for a block of an owner-added kind. */
-export function configFor(kind: BlockKind, parts: { productIds?: readonly string[]; source?: FilterSource; promo?: Partial<PromoSettings> }): Record<string, unknown> {
+export function configFor(kind: BlockKind, parts: { productIds?: readonly string[]; source?: FilterSource; promo?: Partial<PromoSettings>; tile?: TileSettings }): Record<string, unknown> {
   if (kind === BOOK_SHELF_KIND) return { product_ids: bookShelfIds({ product_ids: parts.productIds ?? [] }) };
   if (kind === FILTER_SHELF_KIND) return { source: parts.source ?? 'newest' };
+  if (kind === LIBRARY_TILE_KIND) return tileConfig(parts.tile ?? DEFAULT_TILE);
   if (kind === PROMO_KIND) {
     const p = parts.promo ?? {};
     const out: Record<string, unknown> = { tone: p.tone ?? 'light' };
@@ -339,14 +457,21 @@ export function blockProblem(block: Pick<HomeBlock, 'kind' | 'title' | 'subtitle
     if (promo.linkUrl && !(promo.linkUrl.startsWith('/') && !promo.linkUrl.startsWith('//'))) return 'الرابط لازم يكون صفحة جوه التطبيق (يبدأ بـ / ).';
     if (promo.buttonLabel && !promo.linkUrl) return 'الزر من غير وجهة مش هيفتح حاجة. اختار له وجهة.';
   }
+  if (block.kind === LIBRARY_TILE_KIND) {
+    const tile = tileOf(block.config);
+    if ((block.title ?? '').length > MAX_TILE_TITLE) return `العنوان أطول من ${MAX_TILE_TITLE} حرف.`;
+    if ((block.subtitle ?? '').length > MAX_TILE_SUBTITLE) return `السطر أطول من ${MAX_TILE_SUBTITLE} حرف.`;
+    if (tile.icon === 'image' && !tile.iconImageUrl) return 'ارفع صورة الأيقونة، أو اختار أيقونة جاهزة.';
+  }
   return null;
 }
 
 /** What each owner-added kind is called in the dashboard. */
-export const CUSTOM_META: Record<typeof BOOK_SHELF_KIND | typeof FILTER_SHELF_KIND | typeof PROMO_KIND, { label: string; hint: string }> = {
+export const CUSTOM_META: Record<typeof BOOK_SHELF_KIND | typeof FILTER_SHELF_KIND | typeof PROMO_KIND | typeof LIBRARY_TILE_KIND, { label: string; hint: string }> = {
   [BOOK_SHELF_KIND]: { label: 'رف كتب مختارة', hint: 'كتب تختارها واحد واحد وترتبها زي ما تحب' },
   [FILTER_SHELF_KIND]: { label: 'رف بقاعدة', hint: 'الأحدث أو العروض أو الكتب الإلكترونية، من المتجر كله أو من تصنيف معين' },
   [PROMO_KIND]: { label: 'شريط إعلان', hint: 'عنوان ونص وصورة وزر، بين الرفوف' },
+  [LIBRARY_TILE_KIND]: { label: 'مربع المكتبة الإلكترونية', hint: 'مربع أو شريط بكلام وأيقونة وألوانك، بيفتح كل الكتب الإلكترونية (الموقع بس)' },
 };
 
 // ─── Copying one channel's layout to the other ────────────────────────────────────────────────────────────────────────
@@ -365,7 +490,7 @@ export function copyLayout(
   to: HomeChannel,
 ): { rows: HomeLayoutRow[]; remove: string[] } {
   const keep = new Set<string>(BLOCK_KEYS[to]);
-  const fromBlocks = resolveHomeBlocks(source, from).filter((b) => b.std === null || keep.has(b.std));
+  const fromBlocks = resolveHomeBlocks(source, from).filter((b) => (b.std === null || keep.has(b.std)) && !(b.kind === LIBRARY_TILE_KIND && to === 'app'));
   const copied: HomeBlock[] = fromBlocks.map((b) => ({
     ...b,
     window: { ...b.window, countries: to === 'app' ? null : b.window.countries, devices: 'all' },

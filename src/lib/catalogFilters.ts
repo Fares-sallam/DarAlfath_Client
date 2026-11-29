@@ -25,6 +25,8 @@ export interface CatalogFilters {
   max: number | null;
   availableOnly: boolean;
   saleOnly: boolean;
+  /** Only books that have an e-book copy (read inside the app). */
+  ebookOnly: boolean;
   sort: SortKey;
 }
 
@@ -58,13 +60,14 @@ export function parseFilters(params: URLSearchParams): CatalogFilters {
     max: number(params.get('max')),
     availableOnly: params.get('available') === '1',
     saleOnly: params.get('sale') === '1',
+    ebookOnly: params.get('ebook') === '1',
     sort: sort && SORT_KEYS.includes(sort) ? sort : 'title',
   };
 }
 
 /** How many filters (not counting the search words and the order) are on. */
 export function activeFilterCount(f: CatalogFilters): number {
-  return [f.category, f.series, f.node, f.author, f.type].filter(Boolean).length + (f.min != null || f.max != null ? 1 : 0) + (f.availableOnly ? 1 : 0) + (f.saleOnly ? 1 : 0);
+  return [f.category, f.series, f.node, f.author, f.type].filter(Boolean).length + (f.min != null || f.max != null ? 1 : 0) + (f.availableOnly ? 1 : 0) + (f.ebookOnly ? 1 : 0) + (f.saleOnly ? 1 : 0);
 }
 
 /* ── authors ───────────────────────────────────────────────────────── */
@@ -131,6 +134,8 @@ export interface FilterContext {
   nodeProductIds?: ReadonlySet<string> | null;
   /** Ids that can be bought now; null when unknown (the availability filter is then skipped). */
   availableIds?: ReadonlySet<string> | null;
+  /** Ids of the books that have an e-book copy for the visitor's country; while it is unknown (null) the e-book filter shows nothing. */
+  digitalIds?: ReadonlySet<string> | null;
 }
 
 export function applyFilters(products: readonly ProductItem[], f: CatalogFilters, ctx: FilterContext = {}): ProductItem[] {
@@ -146,6 +151,7 @@ export function applyFilters(products: readonly ProductItem[], f: CatalogFilters
     if (f.max != null && p.min_price > f.max) return false;
     if (f.availableOnly && ctx.availableIds && !ctx.availableIds.has(p.product_id)) return false;
     if (f.saleOnly && !((p.discount_percent ?? 0) > 0)) return false;
+    if (f.ebookOnly && !ctx.digitalIds?.has(p.product_id)) return false;
     return true;
   });
   return sortRows(rows, f.sort);

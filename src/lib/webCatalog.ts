@@ -8,8 +8,9 @@
 import { newestFirst } from '@/lib/catalogFilters';
 import type { CatalogNode, ProductLink } from '@/lib/catalogTree';
 import {
-  BOOK_SHELF_KIND, FILTER_SHELF_KIND, FILTER_SHELF_DEFAULT_LIMIT, FILTER_SOURCES, PROMO_KIND, bookShelfIds, filterSourceOf, promoOf,
-  type HomeBlock, type PromoTone,
+  BOOK_SHELF_KIND, EBOOKS_PAGE, FILTER_SHELF_KIND, FILTER_SHELF_DEFAULT_LIMIT, FILTER_SOURCES, LIBRARY_TILE_KIND, PROMO_KIND, TILE_DEFAULT_SUBTITLE, TILE_DEFAULT_TITLE,
+  bookShelfIds, filterSourceOf, promoOf, tileOf,
+  type HomeBlock, type PromoTone, type TileSettings,
 } from '@/lib/homeBlocks';
 import { webHrefForAppLink } from '@/lib/homeLink';
 import { shelvesToShow, type HomeShelf } from '@/lib/homeShelves';
@@ -160,14 +161,15 @@ export function buildHomeShelves(
 /** What an owner-added block draws: a shelf of books (with where «عرض الكل» goes, if anywhere) or a promo strip. */
 export type CustomBlockView =
   | { type: 'shelf'; key: string; kind: 'book-shelf' | 'filter-shelf'; title: string; subtitle: string; href: string | null; books: ProductItem[] }
-  | { type: 'promo'; key: string; title: string | null; text: string | null; imageUrl: string | null; href: string | null; buttonLabel: string | null; tone: PromoTone };
+  | { type: 'promo'; key: string; title: string | null; text: string | null; imageUrl: string | null; href: string | null; buttonLabel: string | null; tone: PromoTone }
+  | { type: 'tile'; key: string; title: string; subtitle: string; href: string; tile: TileSettings };
 
 /** Where «عرض الكل» of a rule shelf goes: the part it is taken from, else the page that lists that rule (none for e-books). */
 function ruleHref(source: ReturnType<typeof filterSourceOf>, node: CatalogNode | undefined, nodes: readonly CatalogNode[]): string | null {
   if (node) return shelfHref(node, nodes.some((n) => n.parent_id === node.id));
   if (source === 'newest') return '/books?sort=newest';
   if (source === 'offers') return '/books?sale=1&sort=discount';
-  return null;
+  return EBOOKS_PAGE;
 }
 
 /**
@@ -213,6 +215,13 @@ export function buildCustomBlocks(
         type: 'shelf', key: block.key, kind: FILTER_SHELF_KIND, title: block.title ?? FILTER_SOURCES[source].title,
         subtitle: block.subtitle ?? FILTER_SOURCES[source].subtitle, href: ruleHref(source, node, nodes),
         books: matching.slice(0, block.limit ?? FILTER_SHELF_DEFAULT_LIMIT),
+      });
+    } else if (block.kind === LIBRARY_TILE_KIND) {
+      const tile = tileOf(block.config);
+      out.set(block.key, {
+        type: 'tile', key: block.key, title: block.title ?? TILE_DEFAULT_TITLE, subtitle: block.subtitle ?? TILE_DEFAULT_SUBTITLE,
+        // every e-book, unless the owner pointed it at another page the website has; a page it has no match for falls back to the e-books
+        href: (tile.linkUrl ? webHrefForAppLink(tile.linkUrl, nodes) : null) ?? EBOOKS_PAGE, tile,
       });
     } else if (block.kind === PROMO_KIND) {
       const promo = promoOf(block.config);
