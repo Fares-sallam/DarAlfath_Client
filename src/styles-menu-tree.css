@@ -6,6 +6,9 @@
 .nav-flyout__item { position: relative; }
 
 .nav-dropdown__row--group { cursor: default; }
+/* One size for every row of the menu, at every level. A row that only holds other rows is a <span> (it inherited 16px) while a row that
+   goes somewhere is an <a> (12.5px from .site-header__nav a), so the group titles looked bigger than the items under them. */
+.nav-flyout__item > .nav-dropdown__row { font-size: 12.5px; }
 .nav-dropdown__trigger--group {
   position: relative;
   color: #13355e;

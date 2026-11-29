@@ -96,6 +96,21 @@ test('قايمة السلسلة: المجموعة والتلقائي مع بعض
   await expect(dropdown.getByRole('link', { name: /^المواد/ })).toHaveCount(0);
 });
 
+test('كل صفوف القايمة بنفس حجم الخط: عنوان المجموعة (من غير رابط) زي الصفوف اللي تحته', async ({ page }) => {
+  await stubMenu(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/contact');
+  const dropdown = page.locator('.nav-dropdown', { hasText: 'سلسلة الاختبار' });
+  await expect(dropdown).toBeVisible({ timeout: 20_000 });
+  await dropdown.hover();
+  const size = (loc: ReturnType<Page['locator']>) => loc.first().evaluate((el) => getComputedStyle(el).fontSize);
+  const group = await size(dropdown.locator('span.nav-dropdown__row', { hasText: 'المواد' }));
+  const outside = await size(dropdown.getByRole('link', { name: 'موقع خارجي' }));
+  const category = await size(dropdown.locator('a.nav-dropdown__row', { hasText: 'الكتابة' }));
+  expect(group).toBe(outside);
+  expect(category).toBe(outside);
+});
+
 test('كل مستوى بيفتح اللي بعده جنبه، ومستوى واحد بس مفتوح في المرة', async ({ page }) => {
   await stubMenu(page);
   await page.setViewportSize({ width: 1280, height: 800 });
