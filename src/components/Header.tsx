@@ -165,6 +165,8 @@ export default function Header({ settings }: { settings: StoreSettings }) {
   // how many series there are and how wide the screen is.
   const navRef = useRef<HTMLDivElement>(null);
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
+  // Menus too long to hang to the left of their entry (the entry is near the left end of the row) hang to the right of it instead.
+  const [menuFlipped, setMenuFlipped] = useState<ReadonlySet<string>>(new Set());
 
   // The row stays on one line however many entries there are: type, padding and gaps shrink together until it fits
   // (see fitNav.ts). Declared before the measuring below so the flyouts are placed against the final sizes.
@@ -174,7 +176,14 @@ export default function Header({ settings }: { settings: StoreSettings }) {
     const fit = () => {
       pickScale(
         (scale) => nav.style.setProperty('--nav-scale', String(scale)),
-        () => nav.scrollWidth <= nav.clientWidth + 1,
+        // only the entries themselves count: the menus hanging from them are hidden and may reach past the row without being in the way
+        () => {
+          const row = nav.getBoundingClientRect();
+          return [...nav.children].every((child) => {
+            const box = child.getBoundingClientRect();
+            return box.left >= row.left - 1 && box.right <= row.right + 1;
+          });
+        },
       );
     };
     fit();
@@ -187,16 +196,25 @@ export default function Header({ settings }: { settings: StoreSettings }) {
     const FLYOUT = 270 + 8; // .nav-dropdown__submenu width + gap
     const measure = () => {
       const next = new Set<string>();
+      const nextMenu = new Set<string>();
+      const rowLeft = navRef.current?.getBoundingClientRect().left ?? 0;
       navRef.current?.querySelectorAll<HTMLElement>('.nav-dropdown[data-series]').forEach((dropdown) => {
         const menu = dropdown.querySelector<HTMLElement>('.nav-dropdown__menu');
         if (!menu) return;
+        // the menu hangs from the entry's right edge toward the left; when that reaches past the row, it hangs from the left edge instead
+        // (worked out from the entry, not from where the menu is now, so the answer does not depend on the last one)
+        const entry = dropdown.getBoundingClientRect();
+        const hangsRight = entry.right - menu.offsetWidth < rowLeft - 1;
+        if (hangsRight) nextMenu.add(dropdown.dataset.series!);
+        const left = hangsRight ? entry.left : entry.right - menu.offsetWidth;
+        const right = left + menu.offsetWidth;
         // every flyout that opens one after another from this menu needs room on the same side
         const need = FLYOUT * Math.max(1, Number(dropdown.dataset.flyouts ?? 1));
-        const rect = menu.getBoundingClientRect();
-        const rightRoom = document.documentElement.clientWidth - rect.right;
-        if (rect.left < need && rightRoom > rect.left) next.add(dropdown.dataset.series!);
+        const rightRoom = document.documentElement.clientWidth - right;
+        if (left < need && rightRoom > left) next.add(dropdown.dataset.series!);
       });
       setFlipped((prev) => (prev.size === next.size && [...next].every((id) => prev.has(id)) ? prev : next));
+      setMenuFlipped((prev) => (prev.size === nextMenu.size && [...nextMenu].every((id) => prev.has(id)) ? prev : nextMenu));
     };
     measure();
     window.addEventListener('resize', measure);
@@ -267,7 +285,7 @@ export default function Header({ settings }: { settings: StoreSettings }) {
               <NavLink key={key} to={HEADER_NAV_FIXED[key].to} end={key === 'home'}>{HEADER_NAV_FIXED[key].label}</NavLink>
             ))
           : null}
-        {!treeLoading && treeMenu.length > 0 ? <SiteNav entries={treeMenu} flipped={flipped} /> : null}
+        {!treeLoading && treeMenu.length > 0 ? <SiteNav entries={treeMenu} flipped={flipped} menuFlipped={menuFlipped} /> : null}
         {treeLoading || treeMenu.length > 0 ? null : barItems.map((item) => {
           if (item.kind === 'link') {
             return <NavLink key={item.key} to={item.to} end={item.to === '/'}>{item.label}</NavLink>;

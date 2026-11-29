@@ -48,14 +48,14 @@ function FlyoutList({ items }: { items: MenuView[] }) {
  * The top menu's entries, as the dashboard's «خريطة العرض» lays them out: plain links, and menus that open on hover
  * (or focus) — each row with something inside opens it beside itself, down to a list of the category's books.
  */
-export default function SiteNav({ entries, flipped }: { entries: MenuView[]; flipped: ReadonlySet<string> }) {
+export default function SiteNav({ entries, flipped, menuFlipped }: { entries: MenuView[]; flipped: ReadonlySet<string>; menuFlipped: ReadonlySet<string> }) {
   return (
     <>
       {entries.map((item) => {
         if (item.children.length === 0 && item.to && item.kind === 'node' && item.preview.length > 0) {
           // a node with books and nothing under it: a menu of a few of its books, and the button to all of it
           return (
-            <div className="nav-dropdown" key={item.key} data-series={item.key} data-flyouts="0">
+            <div className={`nav-dropdown${menuFlipped.has(item.key) ? ' nav-dropdown--menu-flip' : ''}`} key={item.key} data-series={item.key} data-flyouts="0">
               <NavLink to={item.to} className="nav-dropdown__trigger">
                 <span>{item.label}</span>
                 <ChevronDown size={16} />
@@ -82,7 +82,7 @@ export default function SiteNav({ entries, flipped }: { entries: MenuView[]; fli
         );
         return (
           <div
-            className={`nav-dropdown${flipped.has(item.key) ? ' nav-dropdown--flip' : ''}`}
+            className={`nav-dropdown${flipped.has(item.key) ? ' nav-dropdown--flip' : ''}${menuFlipped.has(item.key) ? ' nav-dropdown--menu-flip' : ''}`}
             key={item.key}
             data-series={item.key}
             data-flyouts={Math.max(...item.children.map(flyoutDepth))}

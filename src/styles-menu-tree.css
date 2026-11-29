@@ -10,6 +10,9 @@
    goes somewhere is an <a> (12.5px from .site-header__nav a), so the group titles looked bigger than the items under them. */
 .site-header__nav :is(.nav-dropdown__row, .nav-dropdown__submenu a, .nav-dropdown__menu--books a, .nav-dropdown__all) { font-size: 14px; }
 
+/* An entry near the left end of the row: its menu hangs from the entry's left edge (toward the right) so it never reaches past the row. */
+.nav-dropdown--menu-flip > .nav-dropdown__menu { inset-inline-start: auto; inset-inline-end: 0; }
+
 /* A node with books and nothing under it opens a menu of a few of its books (same look as a category's book list) and the button to all of it. */
 .site-header__nav .nav-dropdown__menu--books a {
   display: block;

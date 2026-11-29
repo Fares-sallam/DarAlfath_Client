@@ -88,3 +88,20 @@ test('عدد كبير جدًا: لسه سطر واحد (بأصغر حجم مقر
   expect(await tops(page)).toHaveLength(1);
   expect(await scale(page)).toBe(0.7);
 });
+
+test('القوايم اللي في آخر الصف مبتخرجش برا الشاشة، ومفيش سكرول أفقي للصفحة', async ({ page }) => {
+  await stubMenu(page, 6);
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto('/contact');
+  await expect(nav(page).getByRole('link', { name: 'إصدارات الدار رقم 6' })).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  for (const i of [1, 6]) {
+    const dropdown = page.locator('.nav-dropdown', { hasText: `إصدارات الدار رقم ${i}` });
+    await dropdown.hover();
+    const box = await dropdown.locator('.nav-dropdown__menu').boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(1000);
+    await expect(dropdown.locator('.nav-dropdown__menu')).toBeVisible();
+  }
+});
