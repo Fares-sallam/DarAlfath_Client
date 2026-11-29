@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import type { MenuView } from '@/lib/menuView';
+import { viewAllLabel, type MenuView } from '@/lib/menuView';
 
 /** True when the entry, or anything inside it, is the page being looked at (so that branch starts open). */
 function holdsCurrent(item: MenuView, current: string): boolean {
@@ -20,7 +20,10 @@ function Entry({ item, level, open, toggle, current, onNavigate }: {
 }) {
   const pad = { paddingInlineStart: 16 + level * 16 };
 
-  if (item.children.length === 0) {
+  // a node with books and nothing under it opens a few of its books and the button to all of it (like its menu on a computer)
+  const showsBooks = item.children.length === 0 && item.kind === 'node' && Boolean(item.to) && item.preview.length > 0;
+
+  if (item.children.length === 0 && !showsBooks) {
     if (!item.to) return null;
     if (item.external) {
       return <a href={item.to} target="_blank" rel="noopener noreferrer" style={pad} data-testid="mobile-menu-item" data-key={item.key} onClick={onNavigate}>{item.label}</a>;
@@ -52,12 +55,20 @@ function Entry({ item, level, open, toggle, current, onNavigate }: {
       </div>
       {isOpen ? (
         <div className="mobile-menu__children" id={panelId}>
-          {item.to && item.kind === 'node' ? (
-            <Link to={item.to} style={{ paddingInlineStart: 16 + (level + 1) * 16 }} className="mobile-menu__all" onClick={onNavigate}>عرض كل كتب {item.label}</Link>
+          {item.to && item.kind === 'node' && !showsBooks ? (
+            <Link to={item.to} style={{ paddingInlineStart: 16 + (level + 1) * 16 }} className="mobile-menu__all" onClick={onNavigate}>{viewAllLabel(item)}</Link>
           ) : null}
           {item.children.map((child) => (
             <Entry key={child.key} item={child} level={level + 1} open={open} toggle={toggle} current={current} onNavigate={onNavigate} />
           ))}
+          {showsBooks && item.to ? (
+            <>
+              {item.preview.map((product) => (
+                <Link to={`/book/${product.product_id}`} key={product.product_id} style={{ paddingInlineStart: 16 + (level + 1) * 16 }} className="mobile-menu__book" onClick={onNavigate}>{product.title}</Link>
+              ))}
+              <Link to={item.to} style={{ paddingInlineStart: 16 + (level + 1) * 16 }} className="mobile-menu__all" onClick={onNavigate}>{viewAllLabel(item)}</Link>
+            </>
+          ) : null}
         </div>
       ) : null}
     </div>

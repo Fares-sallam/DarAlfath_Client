@@ -101,12 +101,12 @@ test('الموبايل: الفرع بيتفتح بسهم، فيه المجموع
 
   const branch = page.getByTestId('mobile-menu-branch').filter({ hasText: 'سلسلة الاختبار' }).first();
   await expect(branch).toHaveAttribute('data-open', 'false');
-  await expect(page.getByTestId('mobile-menu').getByText('عرض كل كتب سلسلة الاختبار')).toHaveCount(0);
+  await expect(page.getByTestId('mobile-menu').getByText('عرض كل السلسلة سلسلة الاختبار')).toHaveCount(0);
 
   await branch.getByTestId('mobile-menu-toggle').first().click();
   await expect(branch).toHaveAttribute('data-open', 'true');
   const menu = page.getByTestId('mobile-menu');
-  await expect(menu.getByText('عرض كل كتب سلسلة الاختبار')).toBeVisible();
+  await expect(menu.getByText('عرض كل السلسلة سلسلة الاختبار')).toBeVisible();
   await expect(menu.getByRole('button', { name: 'المواد', exact: true })).toBeVisible();
   await expect(menu.getByText('الكتابة', { exact: true })).toBeVisible();
   await expect(menu.getByText('تصنيف فاضي')).toHaveCount(0);
@@ -122,7 +122,32 @@ test('الموبايل: الفرع بيتفتح بسهم، فيه المجموع
   // tapping the arrow again closes the branch
   await branch.getByTestId('mobile-menu-toggle').first().click();
   await expect(branch).toHaveAttribute('data-open', 'false');
-  await expect(menu.getByText('عرض كل كتب سلسلة الاختبار')).toHaveCount(0);
+  await expect(menu.getByText('عرض كل السلسلة سلسلة الاختبار')).toHaveCount(0);
+});
+
+test('الموبايل: عنصر من غير أبناء وفيه كتب بيفتح ٣ كتب بالكتير وزر «عرض كل …» باسم نوعه، زي القايمة على الكمبيوتر', async ({ page }) => {
+  await stubMenu(page);
+  await page.setViewportSize(PHONE);
+  await page.goto('/contact');
+  await expect(page.getByTestId('mobile-menu')).toBeAttached({ timeout: 20_000 });
+  await openDrawer(page);
+  const menu = page.getByTestId('mobile-menu');
+
+  // an entry with one book and nothing under it: a branch now (arrow), not a plain link
+  const solo = page.getByTestId('mobile-menu-branch').filter({ hasText: 'سلسلة من غير أبناء' }).first();
+  await expect(solo).toHaveAttribute('data-open', 'false');
+  await solo.getByTestId('mobile-menu-toggle').click();
+  await expect(solo.getByRole('link', { name: 'كتاب 9' })).toHaveAttribute('href', '/book/b9');
+  await expect(solo.getByRole('link', { name: 'عرض كل السلسلة سلسلة من غير أبناء' })).toHaveAttribute('href', '/books?series=solo');
+
+  // a category with six books, two levels down: three of them, then «عرض كل التصنيف …»
+  const ser = page.getByTestId('mobile-menu-branch').filter({ hasText: 'سلسلة الاختبار' }).first();
+  await ser.getByTestId('mobile-menu-toggle').first().click();
+  await menu.getByRole('button', { name: 'المواد', exact: true }).click();
+  await menu.getByRole('button', { name: 'فتح الحساب' }).click();
+  const math = page.locator('[data-testid="mobile-menu-branch"][data-key="g-math"]');
+  await expect(math.locator('a.mobile-menu__book')).toHaveCount(3);
+  await expect(math.getByRole('link', { name: 'عرض كل التصنيف الحساب' })).toHaveAttribute('href', '/books?node=math');
 });
 
 test('الموبايل: الضغط على عنصر بيروح لصفحته وبيقفل القايمة، وصفحة السلسلة الحالية فرعها مفتوح من الأول', async ({ page }) => {
@@ -134,7 +159,7 @@ test('الموبايل: الضغط على عنصر بيروح لصفحته وب�
   const branch = page.getByTestId('mobile-menu-branch').filter({ hasText: 'سلسلة الاختبار' }).first();
   await expect(branch).toHaveAttribute('data-open', 'true');
 
-  await page.getByTestId('mobile-menu').getByText('عرض كل كتب سلسلة الاختبار').click();
+  await page.getByTestId('mobile-menu').getByText('عرض كل السلسلة سلسلة الاختبار').click();
   await expect(overlay(page)).not.toHaveClass(/mobile-nav-overlay--open/);
 
   await openDrawer(page);

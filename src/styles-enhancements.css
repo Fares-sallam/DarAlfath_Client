@@ -2275,6 +2275,15 @@ html[dir="rtl"] .mobile-nav-drawer {
   color: var(--blue-700, #0a4f9e);
   font-weight: 700;
 }
+/* the few books shown under an entry that has nothing below it: plain rows, with «عرض كل …» after them */
+.mobile-menu .mobile-menu__children a.mobile-menu__book {
+  display: block;
+  padding-block: 11px;
+  padding-inline-end: 12px;
+  color: var(--muted, #5b6f8a);
+  font-weight: 600;
+  border-bottom: 1px solid rgba(96, 147, 138, 0.12);
+}
 .mobile-nav-drawer__links--quick { margin-top: 12px; }
 .mobile-nav-drawer__links--quick a { font-size: 14px; font-weight: 600; }
 html.dark .mobile-menu .mobile-menu__label,
@@ -2289,6 +2298,7 @@ html.dark .mobile-menu .mobile-menu__label.active {
   color: #2aa3ab;
 }
 html.dark .mobile-menu .mobile-menu__all { color: #2aa3ab; }
+html.dark .mobile-menu .mobile-menu__children a.mobile-menu__book { color: #7e97b7; border-bottom-color: rgba(5, 65, 128, 0.5); }
 
 /* Action chips inside drawer */
 .mobile-nav-drawer__actions {
