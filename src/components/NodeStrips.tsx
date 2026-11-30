@@ -4,7 +4,7 @@ import SectionHeader from '@/components/SectionHeader';
 import { nodeHref, type NodePageModel } from '@/lib/nodePage';
 import type { ProductItem } from '@/types/store';
 
-function Strip({ title, books, total, href, testId }: { title: string; books: ProductItem[]; total: number; href: string; testId: string }) {
+export function Strip({ title, books, total, href, testId }: { title: string; books: ProductItem[]; total: number; href: string; testId: string }) {
   return (
     <section className="node-strip" data-testid={testId}>
       <SectionHeader title={title} subtitle={`${total} كتاب`} href={href} linkLabel="عرض الكل" />

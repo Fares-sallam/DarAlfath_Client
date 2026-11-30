@@ -57,6 +57,8 @@ function Entry({ item, level, open, toggle, current, onNavigate }: {
         <div className="mobile-menu__children" id={panelId}>
           {item.to && item.kind === 'node' && !showsBooks ? (
             <Link to={item.to} style={{ paddingInlineStart: 16 + (level + 1) * 16 }} className="mobile-menu__all" onClick={onNavigate}>{viewAllLabel(item)}</Link>
+          ) : item.kind === 'group' && item.groupTo ? (
+            <Link to={item.groupTo} style={{ paddingInlineStart: 16 + (level + 1) * 16 }} className="mobile-menu__all" data-testid="mobile-group-all" onClick={onNavigate}>{viewAllLabel(item)}</Link>
           ) : null}
           {item.children.map((child) => (
             <Entry key={child.key} item={child} level={level + 1} open={open} toggle={toggle} current={current} onNavigate={onNavigate} />

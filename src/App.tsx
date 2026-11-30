@@ -13,6 +13,7 @@ import OrdersPage from '@/pages/OrdersPage';
 import DownloadsPage from '@/pages/DownloadsPage';
 import PoliciesPage from '@/pages/PoliciesPage';
 import ContactPage from '@/pages/ContactPage';
+import MenuGroupPage from '@/pages/MenuGroupPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 import PaymentResultPage from '@/pages/PaymentResultPage';
 import LinksPage from '@/pages/LinksPage';
@@ -38,6 +39,7 @@ export default function App({ mode }: { mode: 'store' | 'links' }) {
       <Route path="/" element={<StoreLayout />}>
         <Route index element={<HomePage />} />
         <Route path="books" element={<BooksPage />} />
+        <Route path="group/:itemId" element={<MenuGroupPage />} />
         <Route path="categories" element={<CategoriesPage />} />
         <Route path="book/:productId" element={<BookDetailsPage />} />
         <Route path="wishlist" element={<WishlistPage />} />

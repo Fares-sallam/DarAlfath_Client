@@ -8,7 +8,7 @@ function Row({ item }: { item: MenuView }) {
     <>
       <ChevronLeft size={14} />
       <span>{item.label}</span>
-      {item.kind === 'node' && item.count > 0 ? <small>{item.count} كتب</small> : <small />}
+      {item.count > 0 ? <small>{item.count} كتب</small> : <small />}
     </>
   );
   if (!item.to) return <span className="nav-dropdown__row nav-dropdown__row--group" tabIndex={0}>{inside}</span>;
@@ -27,6 +27,8 @@ function FlyoutList({ items }: { items: MenuView[] }) {
             <div className="nav-flyout__panel" aria-label={`قائمة ${item.label}`}>
               {item.to && item.kind === 'node' ? (
                 <Link to={item.to} className="nav-dropdown__all">{viewAllLabel(item)}</Link>
+              ) : item.kind === 'group' && item.groupTo ? (
+                <Link to={item.groupTo} className="nav-dropdown__all" data-testid="group-all">{viewAllLabel(item)}</Link>
               ) : null}
               <FlyoutList items={item.children} />
             </div>
@@ -98,6 +100,8 @@ export default function SiteNav({ entries, flipped, menuFlipped }: { entries: Me
             >
               {item.to && item.kind === 'node' ? (
                 <Link to={item.to} className="nav-dropdown__all">{viewAllLabel(item)}</Link>
+              ) : item.kind === 'group' && item.groupTo ? (
+                <Link to={item.groupTo} className="nav-dropdown__all" data-testid="group-all">{viewAllLabel(item)}</Link>
               ) : null}
               <FlyoutList items={item.children} />
             </div>
