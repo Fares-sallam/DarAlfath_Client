@@ -11,7 +11,7 @@ const json = (route: Route, body: unknown, status = 200) =>
 
 const STATS = {
   customers_total: 28, app_customers: 16, android: 15, ios: 1, both: 0, active_7d: 14, active_30d: 16,
-  new_30d: 16, notifications: 9, staff_in_app: 3, generated_at: '2026-11-30T05:54:10Z',
+  new_30d: 16, notifications: 9, staff_in_app: 3, staff_android: 1, staff_ios: 2, generated_at: '2026-11-30T05:54:10Z',
 };
 
 async function setUp(page: Page, answer: { status: number; body: unknown }) {
@@ -38,8 +38,11 @@ for (const [name, path] of [['الرئيسية', '/'], ['إدارة العملا
     await expect(card.getByTestId('app-usage-ios')).toHaveAttribute('data-value', '1');
     await expect(card.getByTestId('app-usage-active7')).toHaveAttribute('data-value', '14');
     await expect(card.getByTestId('app-usage-new30')).toHaveAttribute('data-value', '16');
-    // staff are named apart, so they are known not to be in the number
-    await expect(card.getByTestId('app-usage-note')).toContainText('الموظفين');
+    // staff are shown apart, by platform, so it is clear they are not in the number
+    await expect(card.getByTestId('app-usage-staff')).toHaveAttribute('data-value', '3');
+    await expect(card.getByTestId('app-usage-staff-android')).toHaveAttribute('data-value', '1');
+    await expect(card.getByTestId('app-usage-staff-ios')).toHaveAttribute('data-value', '2');
+    await expect(card.getByTestId('app-usage-staff')).toContainText('مش محسوبين');
     await expect(card.getByTestId('app-usage-note')).toContainText('تقريبي');
   });
 }
