@@ -47,6 +47,22 @@ for (const [name, path] of [['الرئيسية', '/'], ['إدارة العملا
   });
 }
 
+test('سطر «سجّلوا من التطبيق» مش بيظهر قبل ما التطبيق نفسه يبدأ يبلّغ (علشان ما يبانش صفر مضلّل)', async ({ page }) => {
+  await setUp(page, { status: 200, body: STATS });
+  await page.goto('/');
+  await expect(page.getByTestId('app-usage-total')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('app-usage-registered')).toHaveCount(0);
+});
+
+test('لو التطبيق بلّغ عن عملاء بيظهر كام واحد سجّل حسابه من التطبيق', async ({ page }) => {
+  await setUp(page, { status: 200, body: { ...STATS, recorded: 4, registered_in_app: 2 } });
+  await page.goto('/customers');
+  const line = page.getByTestId('app-usage-registered');
+  await expect(line).toBeVisible({ timeout: 20_000 });
+  await expect(line).toHaveAttribute('data-value', '2');
+  await expect(line).toContainText('سجّلوا حساباتهم من التطبيق');
+});
+
 test('لو الدالة مش متفعّلة لسه الكارت بيقول تعذّر التحميل من غير ما الصفحة تقع', async ({ page }) => {
   await setUp(page, { status: 404, body: { code: 'PGRST202', message: 'Could not find the function public.app_usage_stats' } });
   await page.goto('/');
