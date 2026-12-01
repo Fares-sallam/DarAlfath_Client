@@ -31,6 +31,24 @@ export interface OfferResult {
   applied: AppliedOffer[];
   /** Names of the offers in effect in this cart that do not allow a coupon code with them (empty: a coupon may be used). */
   couponBlockedBy: string[];
+  /** The same, per book: {product id: offer names}, for a coupon that is only for one book. */
+  couponBlockedByProduct: Record<string, string[]>;
+}
+
+/**
+ * The offers that stop THIS coupon in THIS cart (empty: the coupon may be used).
+ *   - a coupon for one particular book («خصم منتج») is stopped only when that book is itself under such an offer;
+ *   - any other coupon (a percentage or an amount off the order, free shipping) is for the whole order and is stopped while
+ *     the cart holds any book under such an offer; it works again once those books are taken out.
+ * A coupon that does not exist is not this function's business (the caller already ignores or refuses it).
+ */
+export function couponBlockNames(
+  result: Pick<OfferResult, 'couponBlockedBy' | 'couponBlockedByProduct'>,
+  coupon: { type?: string | null; product_id?: string | null } | null | undefined,
+): string[] {
+  if (!coupon) return [];
+  if (coupon.type === 'خصم منتج' && coupon.product_id) return result.couponBlockedByProduct[coupon.product_id] ?? [];
+  return result.couponBlockedBy;
 }
 
 /** What a customer is told when a coupon is refused because of an offer in the cart. */
@@ -65,7 +83,7 @@ export async function applyOffers(
 ): Promise<OfferResult> {
   const plain = (): OfferResult => {
     const subtotal = round2(lines.reduce((s, l) => s + l.price_per_item * l.quantity, 0));
-    return { lines, subtotal, savings: 0, applied: [], couponBlockedBy: [] };
+    return { lines, subtotal, savings: 0, applied: [], couponBlockedBy: [], couponBlockedByProduct: {} };
   };
   if (lines.length === 0) return plain();
 
@@ -86,6 +104,7 @@ export async function applyOffers(
     savings?: number;
     applied?: AppliedOffer[];
     coupon_blocked_by?: unknown;
+    coupon_blocked_products?: unknown;
   } | null;
   if (!res || !Array.isArray(res.lines)) throw new OffersError('apply_offers returned no lines');
 
@@ -119,11 +138,18 @@ export async function applyOffers(
   const couponBlockedBy = Array.isArray(res.coupon_blocked_by)
     ? (res.coupon_blocked_by as unknown[]).filter((n): n is string => typeof n === 'string' && n.length > 0)
     : [];
+  const couponBlockedByProduct: Record<string, string[]> = {};
+  if (res.coupon_blocked_products && typeof res.coupon_blocked_products === 'object' && !Array.isArray(res.coupon_blocked_products)) {
+    for (const [product, names] of Object.entries(res.coupon_blocked_products as Record<string, unknown>)) {
+      if (Array.isArray(names)) couponBlockedByProduct[product] = names.filter((n): n is string => typeof n === 'string' && n.length > 0);
+    }
+  }
   return {
     lines: out,
     subtotal,
     savings: round2(before - subtotal),
     applied: Array.isArray(res.applied) ? res.applied : [],
     couponBlockedBy,
+    couponBlockedByProduct,
   };
 }

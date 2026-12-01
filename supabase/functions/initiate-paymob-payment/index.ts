@@ -32,7 +32,7 @@
 //  still need an account: they are downloaded from it.
 // ════════════════════════════════════════════════════════════════════════
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { applyOffers, couponBlockedMessage, OffersError } from '../_shared/offers.ts';
+import { applyOffers, couponBlockedMessage, couponBlockNames, OffersError } from '../_shared/offers.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin':  '*',
@@ -427,15 +427,18 @@ Deno.serve(async (req) => {
 
     // ── A coupon that isn't for this channel stops the request here, before anything is created or
     //    reserved: the customer was shown a discount the server won't give, and should hear why. ──
+    // (it also remembers what kind of coupon it is: the offers in the cart may stop it, see below)
+    let couponKind: { type?: string | null; product_id?: string | null } | null = null;
     if (couponCode) {
       const { data: couponRow } = await supabase
         .from('coupons')
-        .select('channel')
+        .select('channel, type, product_id')
         .eq('code', String(couponCode).trim().toUpperCase())
         .eq('is_active', true)
         .maybeSingle();
       const wrongChannel = channelError(couponRow?.channel, isTrustedApp ? 'app' : 'web');
       if (wrongChannel) return jsonError(wrongChannel);
+      couponKind = couponRow ? { type: couponRow.type, product_id: couponRow.product_id } : null;
     }
 
     // ── Re-fetch real prices from DB (don't trust client-supplied price) ───
@@ -501,10 +504,10 @@ Deno.serve(async (req) => {
       );
       normalizedItems = priced.lines.map((l) => ({ ...l }));
       subtotal = priced.subtotal;
-      // an offer in this cart that does not allow a coupon code: refuse before a payment is started, saying which offer
-      if (couponCode && String(couponCode).trim() && priced.couponBlockedBy.length > 0) {
-        return jsonError(couponBlockedMessage(priced.couponBlockedBy));
-      }
+      // an offer in this cart that does not allow a coupon code with it: refuse before anything is created, saying which offer.
+      // A coupon for one book is stopped only on a book under such an offer; a coupon for the whole order while any is in the cart.
+      const stoppedBy = couponCode && String(couponCode).trim() ? couponBlockNames(priced, couponKind) : [];
+      if (stoppedBy.length > 0) return jsonError(couponBlockedMessage(stoppedBy));
     } catch (offersErr) {
       if (offersErr instanceof OffersError) {
         console.error('[paymob] offers failed:', offersErr.message);

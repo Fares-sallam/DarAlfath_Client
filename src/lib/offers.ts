@@ -34,6 +34,7 @@ export interface ProductOffer {
   /** buy-and-get: the percentage off the copies after the bought ones (100 = free) */
   getDiscount: number;
   sameProductOnly: boolean;
+  includeDigital: boolean;
   /** may a coupon code be used with this offer */
   allowCoupon: boolean;
   endsAt: string | null;
@@ -56,6 +57,7 @@ export function offersByProduct(rows: readonly LiveOfferRow[], countryId: string
       getQty: r.get_qty,
       getDiscount: r.get_discount == null ? 100 : Number(r.get_discount),
       sameProductOnly: !!r.same_product_only,
+      includeDigital: !!r.include_digital,
       allowCoupon: r.allow_coupon !== false,
       endsAt: r.ends_at,
     });
@@ -147,7 +149,10 @@ export function offerUnitsText(units: readonly { qty: number; percent: number }[
     .join('، ');
 }
 
-/** What a customer is told when a coupon cannot be used because of an offer in the cart. */
-export function couponBlockedText(names: readonly string[]): string {
-  return `كود الخصم لا يُستخدم مع ${names.length > 1 ? 'العروض' : 'العرض'} ${names.map((n) => `«${n}»`).join('، ')} الموجود في سلتك.`;
+/**
+ * What checkout tells the customer while a «no coupon» offer is in the cart. The coupon box stays usable: a coupon for one
+ * particular book still works on other books, and the server decides for the code that is typed (see validate-coupon).
+ */
+export function couponBlockedHint(names: readonly string[]): string {
+  return `في سلتك ${names.length > 1 ? 'العروض' : 'العرض'} ${names.map((n) => `«${n}»`).join('، ')}، وده لا يُجمع مع كود خصم على الطلب كله. تقدر تشيل كتب العرض وتستخدم الكود، أو تستخدم كود خاص بكتاب تاني.`;
 }

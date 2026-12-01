@@ -6,7 +6,9 @@ import { formatMoney } from '@/hooks/useStorefront';
 import { usePrivateSeo } from '@/hooks/useSeo';
 import { OrnamentDivider } from '@/components/Ornament';
 import FreeShippingBar from '@/components/FreeShippingBar';
-import { offerUnitsText } from '@/lib/offers';
+import CartNudges from '@/components/CartNudges';
+import { useLiveOffers } from '@/hooks/useOffers';
+import { endsText, offerUnitsText } from '@/lib/offers';
 
 export default function CartPage() {
   usePrivateSeo('سلة المشتريات', '/cart');
@@ -16,6 +18,7 @@ export default function CartPage() {
     count,
     listSubtotal,
     offerSavings,
+    totalSaved,
     appliedOffers,
     offerUnits,
     shipping,
@@ -26,6 +29,7 @@ export default function CartPage() {
     clearCart,
     unavailableRemoved,
   } = useCart();
+  const liveOffers = useLiveOffers();
 
   return (
     <div className="page-sections page-sections--cart">
@@ -79,6 +83,12 @@ export default function CartPage() {
                       {offerUnitsText(offerUnits[item.variant_id])} (عرض)
                     </span>
                   ) : null}
+                  {(() => {
+                    const ends = (liveOffers.get(item.product_id) ?? []).map((o) => ({ o, t: endsText(o.endsAt) })).find((x) => x.t);
+                    return ends ? (
+                      <span className="cart-row__ends" data-testid="cart-row-ends">{ends.o.name}: {ends.t}</span>
+                    ) : null;
+                  })()}
                 </div>
 
                 <div className="cart-row__controls">
@@ -93,6 +103,9 @@ export default function CartPage() {
                   )}
 
                   <strong className="cart-row__price">
+                    {item.compare_at && item.compare_at > item.price ? (
+                      <del className="cart-row__was" data-testid="cart-row-was">{formatMoney(item.compare_at * item.quantity, item.currency_symbol)}</del>
+                    ) : null}
                     {formatMoney(item.price * item.quantity, item.currency_symbol)}
                   </strong>
 
@@ -107,10 +120,17 @@ export default function CartPage() {
                 </div>
               </article>
             ))}
+            <CartNudges />
           </div>
 
           <aside className="cart-summary">
             <p className="cart-summary__eyebrow">ملخص الطلب</p>
+
+            {totalSaved > 0 ? (
+              <p className="cart-summary__saved" data-testid="cart-total-saved">
+                وفّرت <b>{formatMoney(totalSaved, currencySymbol)}</b> في طلبك
+              </p>
+            ) : null}
 
             <div className="cart-summary__row">
               <span>عدد العناصر</span>

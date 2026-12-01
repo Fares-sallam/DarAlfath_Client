@@ -1,5 +1,5 @@
 // deno test supabase/functions/_shared/offers.test.ts
-import { applyOffers, couponBlockedMessage, OffersError, type CartLine, type RpcClient } from './offers.ts';
+import { applyOffers, couponBlockedMessage, couponBlockNames, OffersError, type CartLine, type RpcClient } from './offers.ts';
 
 function assertEquals(actual: unknown, expected: unknown, msg = '') {
   const a = JSON.stringify(actual);
@@ -155,4 +155,27 @@ Deno.test('the offers that do not allow a coupon are reported, and an empty answ
 Deno.test('the refusal names the offers', () => {
   assertEquals(couponBlockedMessage(['الجمعة البيضاء']), 'هذا الكود لا يُستخدم مع العرض «الجمعة البيضاء» الموجود في سلتك.');
   assertEquals(couponBlockedMessage(['أ', 'ب']), 'هذا الكود لا يُستخدم مع العروض «أ»، «ب» الموجود في سلتك.');
+});
+
+Deno.test('a coupon for one book is stopped only on that book; a coupon for the whole order is stopped while any offer book is in the cart', async () => {
+  const lines = [{ variant_id: A, product_id: PA, quantity: 3, price_per_item: 100 }, { variant_id: B, product_id: PB, quantity: 1, price_per_item: 60 }];
+  const r = await applyOffers(
+    client({ data: { lines, coupon_blocked_by: ['الجمعة'], coupon_blocked_products: { [PA]: ['الجمعة'] } } }),
+    cart, 'web', null,
+  );
+  assertEquals(r.couponBlockedByProduct, { [PA]: ['الجمعة'] });
+  // the whole order: every kind except the single-book one
+  for (const type of ['نسبة', 'مبلغ ثابت', 'شحن مجاني']) assertEquals(couponBlockNames(r, { type, product_id: null }), ['الجمعة']);
+  // a percentage coupon that only works when a certain book is in the cart is still a coupon on the whole order
+  assertEquals(couponBlockNames(r, { type: 'نسبة', product_id: PB }), ['الجمعة']);
+  // the single-book coupon: the book under the offer is stopped, the other book is free to use it
+  assertEquals(couponBlockNames(r, { type: 'خصم منتج', product_id: PA }), ['الجمعة']);
+  assertEquals(couponBlockNames(r, { type: 'خصم منتج', product_id: PB }), []);
+  // no coupon (a code that does not exist) and no blocking offers: nothing to say
+  assertEquals(couponBlockNames(r, null), []);
+  const free = await applyOffers(client({ data: { lines } }), cart, 'web', null);
+  assertEquals(couponBlockNames(free, { type: 'نسبة', product_id: null }), []);
+  assertEquals(free.couponBlockedByProduct, {});
+  const junk = await applyOffers(client({ data: { lines, coupon_blocked_products: { [PA]: ['ok', 3], [PB]: 'x' } } }), cart, 'web', null);
+  assertEquals(junk.couponBlockedByProduct, { [PA]: ['ok'] });
 });

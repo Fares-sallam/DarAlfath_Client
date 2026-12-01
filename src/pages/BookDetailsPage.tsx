@@ -445,6 +445,22 @@ export default function BookDetailsPage() {
                   <span>{offerHeadline(o, selectedVariant?.currency_symbol ?? product.currency_symbol ?? 'ج.م')}</span>
                   {endsText(o.endsAt) ? <small>{endsText(o.endsAt)}</small> : null}
                   {!o.allowCoupon ? <small data-testid="book-offer-no-coupon">لا يُجمع مع كود خصم</small> : null}
+                  {o.kind === 'buy_get' && o.buyQty && o.getQty && selectedVariant && !selectedVariant.is_digital && selectedVariant.is_available
+                    && (selectedVariant.available_stock == null || selectedVariant.available_stock >= o.buyQty + o.getQty) ? (
+                    <button
+                      type="button"
+                      className="bk3-offers__add"
+                      data-testid="book-offer-add"
+                      onClick={() => {
+                        addToCart(product!, selectedVariant, o.buyQty! + o.getQty!);
+                        flyToCart(bookRef.current);
+                      }}
+                    >
+                      أضف {o.buyQty + o.getQty} نسخ{' '}
+                      {o.getDiscount >= 100 ? 'وخد الأخيرة مجانًا' : `وخد ${o.getQty === 1 ? 'واحدة' : `${o.getQty}`} بخصم ${o.getDiscount}٪`}
+                      {' '}(وفّر {Math.round(o.getQty * selectedVariant.display_price * Math.min(100, o.getDiscount)) / 100} {selectedVariant.currency_symbol})
+                    </button>
+                  ) : null}
                 </li>
               ))}
             </ul>

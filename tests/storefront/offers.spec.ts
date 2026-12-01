@@ -198,6 +198,101 @@ test('السلة: سعر قديم محفوظ بيتحدّث للسعر الحا�
 });
 
 
+// ── the cart as a reason to add one more ───────────────────────────────────────────────────────────────────────────────────
+
+/** The offers view answers one offer for one book (the one the cart holds). */
+async function offerForBook(page: Page, productId: string, over: Record<string, unknown> = {}) {
+  await page.route('**/rest/v1/discount_offers_live*', (route) => json(route, [{
+    offer_id: 'o-nudge', name: 'اشتري 2 وخد التالت', kind: 'buy_get', value: null, buy_qty: 2, get_qty: 1, get_discount: 100,
+    same_product_only: true, include_digital: false, allow_coupon: true, channel: 'all', country_id: null, ends_at: null, product_id: productId, ...over,
+  }]));
+}
+
+test('السلة: حافز «أضف نسخة كمان وخد التالتة مجانًا» بزرار بيضيفها، وبيعد الوقت لو العرض قرّب ينتهي', async ({ page }) => {
+  await addFirstBookToCart(page);
+  const [line] = await cartItems(page);
+  test.skip(!line || (line.available_stock != null && line.available_stock < 3), 'الكتاب الأول مفيهوش 3 نسخ للاختبار');
+  const productId = await page.evaluate(() => JSON.parse(localStorage.getItem('daralfath_client_cart') || '[]')[0].product_id as string);
+  await offerForBook(page, productId, { ends_at: new Date(Date.now() + 86_400_000 * 1.2).toISOString() });
+  await answerApplyOffers(page);
+  await page.evaluate(() => {
+    const cart = JSON.parse(localStorage.getItem('daralfath_client_cart') || '[]');
+    cart[0].quantity = 2;
+    localStorage.setItem('daralfath_client_cart', JSON.stringify(cart));
+  });
+  await page.goto('/cart');
+
+  const nudge = page.getByTestId('cart-nudge').first();
+  await expect(nudge).toBeVisible({ timeout: 15_000 });
+  await expect(nudge).toContainText('أضف نسخة كمان');
+  await expect(nudge).toContainText('مجانًا');
+  await expect(nudge).toContainText('وفّر');
+  await expect(nudge.getByTestId('cart-nudge-ends')).toContainText('ينتهي');
+  await expect(page.getByTestId('cart-row-ends')).toContainText('اشتري 2 وخد التالت');
+  await expect(nudge.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
+
+  await nudge.getByTestId('cart-nudge-add').click();
+  await expect.poll(async () => (await cartItems(page))[0]?.quantity).toBe(3);
+  // three copies: a new group begins, the nudge now asks for the next one
+  await expect(page.getByTestId('cart-nudge').first()).toContainText('اشتري نسختين كمان');
+});
+
+test('السلة: بدون عرض مفيش حافز', async ({ page }) => {
+  await addFirstBookToCart(page);
+  await page.route('**/rest/v1/discount_offers_live*', (route) => json(route, []));
+  await page.goto('/cart');
+  await expect(page.locator('.cart-row').first()).toBeVisible({ timeout: 15_000 });
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByTestId('cart-nudge')).toHaveCount(0);
+  await expect(page.getByTestId('cart-nudges')).toHaveCount(0);
+});
+
+test('السلة: السعر القديم مشطوب على الصف، وفوق الملخص «وفّرت X» بالخصم والعرض مع بعض', async ({ page }) => {
+  const ID2 = '44444444-4444-4444-8444-444444444444';
+  await page.route('**/rest/v1/storefront_appearance*', (route) => json(route, { id: 1 }));
+  await page.route('**/rest/v1/product_variants_public*', (route) => json(route, [{ variant_id: 'v-sale', product_id: ID2, price: 100, old_price: 130, country_id: null }]));
+  await answerApplyOffers(page);
+  await page.addInitScript((cart) => localStorage.setItem('daralfath_client_cart', JSON.stringify(cart)), [{
+    key: `${ID2}:v-sale:ج.م`, product_id: ID2, variant_id: 'v-sale', title: 'كتاب عليه خصم', variant_name: 'ورقي', variant_type: 'مادي',
+    price: 100, compare_at: 130, quantity: 2, image: null, is_digital: false, available_stock: 20, currency_symbol: 'ج.م', weight_kg: 0.3,
+  }]);
+  await page.goto('/cart');
+  await expect(page.getByTestId('cart-row-was')).toBeVisible({ timeout: 15_000 });
+  expect(num(await page.getByTestId('cart-row-was').innerText())).toBe(260); // 130 x 2
+  // saved: (130 - 100) x 2 = 60 below the price, plus the free copy the offer gives (100) = 160
+  await expect(page.getByTestId('cart-total-saved')).toBeVisible();
+  await expect.poll(async () => num(await page.getByTestId('cart-total-saved').locator('b').innerText())).toBe(160);
+});
+
+test('صفحة الكتاب: زرار «أضف اشتري + خد» بيضيف المجموعة كلها بنقرة', async ({ page }) => {
+  const ID3 = '55555555-5555-4555-8555-555555555555';
+  const product = {
+    product_id: ID3, title: 'كتاب العرض', author: 'مؤلف', category_slug: 'c', category_name: 'تصنيف', country_code: 'EG',
+    min_price: 100, max_price: 100, starting_price: 100, images: [], variant_count: 1, is_bundle: false, created_at: '2020-01-01T00:00:00Z', currency_symbol: 'ج.م',
+  };
+  const variant = {
+    variant_id: 'v-one', product_id: ID3, variant_name: 'ورقي', variant_type: 'مادي', price: 100, old_price: 100, new_price: 100,
+    is_digital: false, is_available: true, available_stock: 20, country_code: 'EG', currency_symbol: 'ج.م',
+  };
+  await page.route('**/rest/v1/storefront_appearance*', (route) => json(route, { id: 1 }));
+  await page.route('**/rest/v1/products_public_catalog*', (route) => json(route, [product]));
+  await page.route('**/rest/v1/product_variants_public*', (route) => json(route, [variant]));
+  await page.route('**/rest/v1/product_review_stats*', (route) => json(route, []));
+  await page.route('**/rest/v1/product_images*', (route) => json(route, []));
+  await offerForBook(page, ID3, { buy_qty: 2, get_qty: 1, get_discount: 50 });
+
+  await page.goto(`/book/${ID3}`);
+  await expect(page.locator('.bk3-var').first()).toBeVisible({ timeout: 20_000 });
+  await page.locator('.bk3-var').first().click();
+  const add = page.getByTestId('book-offer-add');
+  await expect(add).toBeVisible({ timeout: 10_000 });
+  await expect(add).toContainText('أضف 3 نسخ');
+  await expect(add).toContainText('بخصم 50٪');
+  await expect(add).toContainText('وفّر 50'); // half of one copy
+  await add.click();
+  await expect.poll(async () => (await cartItems(page))[0]?.quantity).toBe(3);
+});
+
 // ── checkout: an offer that does not allow a coupon ───────────────────────────────────────────────────────────────────────
 
 const ID = '22222222-2222-4222-8222-222222222222';
@@ -221,12 +316,15 @@ async function signedInCheckout(page: Page, blockedBy: string[]) {
   await fillCheckoutSteps(page);
 }
 
-test('الدفع: عرض في السلة مش بيسمح بكوبون: خانة الكود مقفولة وفيها رسالة باسم العرض، والمجاني والوفر ظاهرين', async ({ page }) => {
+test('الدفع: عرض في السلة مش بيسمح بكوبون: الخانة شغّالة (السيرفر يقرر للكود)، وفيه تنبيه باسم العرض، والمجاني والوفر ظاهرين', async ({ page }) => {
   await signedInCheckout(page, ['عرض الجمعة']);
   await expect(page.getByTestId('coupon-blocked-note').first()).toContainText('«عرض الجمعة»', { timeout: 15_000 });
-  await expect(page.getByTestId('coupon-blocked-note').first()).toContainText('لا يُستخدم مع العرض');
-  await expect(page.getByPlaceholder('أدخل كود الخصم').first()).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'تطبيق' }).first()).toBeDisabled();
+  await expect(page.getByTestId('coupon-blocked-note').first()).toContainText('كود خصم على الطلب كله');
+  await expect(page.getByTestId('coupon-blocked-note').first()).toContainText('كود خاص بكتاب تاني');
+  // the box is still usable: a coupon for one particular book may work on the other books
+  await expect(page.getByPlaceholder('أدخل كود الخصم').first()).toBeEnabled();
+  await page.getByPlaceholder('أدخل كود الخصم').first().fill('ABC');
+  await expect(page.getByRole('button', { name: 'تطبيق' }).first()).toBeEnabled();
   await expect(page.getByTestId('order-offer-savings').first()).toBeVisible();
   await expect(page.getByTestId('order-item-free').first()).toContainText('نسخة مجانًا');
 });

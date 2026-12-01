@@ -13,6 +13,8 @@ export interface CartItem {
   variant_name: string;
   variant_type: string;
   price: number;
+  /** The price before the discount (shown struck through in the cart), when the book sells below it. */
+  compare_at?: number | null;
   quantity: number;
   image?: string | null;
   is_digital: boolean;
@@ -34,6 +36,8 @@ interface CartContextValue {
   listSubtotal: number;
   /** What the offers take off (the free and discounted copies). */
   offerSavings: number;
+  /** Everything the customer saves on this cart: books sold below their price, plus the offers' free and discounted copies. */
+  totalSaved: number;
   /** The copies an offer made free or cheaper, per edition (variant id): how many, and the percentage off. */
   offerUnits: Record<string, { qty: number; percent: number }[]>;
   /** Names of the offers in this cart that do not allow a coupon code with them (empty: a coupon may be used). */
@@ -107,6 +111,7 @@ const normalizeStoredItem = (value: unknown): CartItem | null => {
     variant_name: isNonEmptyString(raw.variant_name) ? raw.variant_name : isNonEmptyString(raw.format) ? raw.format : 'نسخة',
     variant_type: isNonEmptyString(raw.variant_type) ? raw.variant_type : isDigital ? 'رقمي' : 'ورقي',
     price,
+    compare_at: raw.compare_at != null && Number.isFinite(Number(raw.compare_at)) && Number(raw.compare_at) > price ? Number(raw.compare_at) : null,
     quantity,
     image: typeof raw.image === 'string' ? raw.image : typeof raw.coverUrl === 'string' ? raw.coverUrl : null,
     is_digital: isDigital,
@@ -205,7 +210,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     void (async () => {
       const { data, error } = await supabase
         .from('product_variants_public')
-        .select('variant_id, price, country_id')
+        .select('variant_id, price, old_price, country_id')
         .in('variant_id', variantIds);
 
       // Fail open: a network blip must never empty someone's cart.
@@ -214,23 +219,34 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const liveIds = new Set(data.map((row) => row.variant_id as string));
       const missing = items.filter((item) => !liveIds.has(item.variant_id));
 
-      // The price a book sells at now (a discount may have started or ended since it was added to the cart).
+      // The price a book sells at now, and the price before its discount (a discount may have started or ended since it was added).
       const livePrice = new Map<string, number>();
-      for (const row of data as { variant_id: string; price: number | string | null; country_id?: string | null }[]) {
+      const liveWas = new Map<string, number | null>();
+      for (const row of data as { variant_id: string; price: number | string | null; old_price?: number | string | null; country_id?: string | null }[]) {
         const price = Number(row.price);
         if (!Number.isFinite(price) || price <= 0) continue;
-        if (!livePrice.has(row.variant_id) || (selectedCountry?.id && row.country_id === selectedCountry.id)) livePrice.set(row.variant_id, price);
+        if (!livePrice.has(row.variant_id) || (selectedCountry?.id && row.country_id === selectedCountry.id)) {
+          livePrice.set(row.variant_id, price);
+          const was = Number(row.old_price);
+          liveWas.set(row.variant_id, Number.isFinite(was) && was > price ? was : null);
+        }
       }
 
       reconciledRef.current = signature;
-      const repriced = items.some((item) => livePrice.has(item.variant_id) && livePrice.get(item.variant_id) !== item.price);
+      const repriced = items.some(
+        (item) => livePrice.has(item.variant_id) && (livePrice.get(item.variant_id) !== item.price || (liveWas.get(item.variant_id) ?? null) !== (item.compare_at ?? null)),
+      );
       if (missing.length === 0 && !repriced) return;
 
       if (missing.length > 0) setUnavailableRemoved(missing.map((item) => item.title));
       setItems((prev) =>
         prev
           .filter((item) => liveIds.has(item.variant_id))
-          .map((item) => (livePrice.has(item.variant_id) ? { ...item, price: livePrice.get(item.variant_id) as number } : item)),
+          .map((item) =>
+            livePrice.has(item.variant_id)
+              ? { ...item, price: livePrice.get(item.variant_id) as number, compare_at: liveWas.get(item.variant_id) ?? null }
+              : item,
+          ),
       );
     })();
 
@@ -262,6 +278,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
               variant_name: variant.variant_name,
               variant_type: variant.variant_type,
               price: variant.display_price,
+              compare_at: variant.compare_at_price && variant.compare_at_price > variant.display_price ? variant.compare_at_price : null,
               image: product.cover_url,
               is_digital: variant.is_digital,
               available_stock: variant.available_stock,
@@ -282,6 +299,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           variant_name: variant.variant_name,
           variant_type: variant.variant_type,
           price: variant.display_price,
+          compare_at: variant.compare_at_price && variant.compare_at_price > variant.display_price ? variant.compare_at_price : null,
           quantity: requestedQuantity,
           image: product.cover_url,
           is_digital: variant.is_digital,
@@ -320,6 +338,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     // never more than the books cost, whatever an out-of-date answer says
     const offerSavings = Math.min(listSubtotal, cartOffers.savings);
     const subtotal = listSubtotal - offerSavings;
+    const belowPrice = items.reduce((acc, item) => acc + (item.compare_at && item.compare_at > item.price ? (item.compare_at - item.price) * item.quantity : 0), 0);
+    const totalSaved = Math.round((belowPrice + offerSavings) * 100) / 100;
     const hasPhysicalItems = items.some((item) => !item.is_digital);
     const isEgypt = !selectedCountry || selectedCountry.code === 'EG';
     const freeShippingThreshold = isEgypt ? freeShippingThresholdValue : 0;
@@ -343,6 +363,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       subtotal,
       listSubtotal,
       offerSavings,
+      totalSaved,
       offerUnits: cartOffers.offerUnits,
       couponBlockedBy: cartOffers.couponBlockedBy,
       appliedOffers: cartOffers.applied,

@@ -12,7 +12,7 @@ import { useCountry } from '@/contexts/CountryContext';
 import { formatMoney, usePaymentMethods, useStoreSettings, useShippingRate } from '@/hooks/useStorefront';
 import { isApplePaySupported } from '@/lib/applePay';
 import { supabase } from '@/lib/supabase';
-import { couponBlockedText, offerUnitsText } from '@/lib/offers';
+import { couponBlockedHint, offerUnitsText } from '@/lib/offers';
 import {
   EMPTY_CHECKOUT,
   firstIncompleteStep,
@@ -274,15 +274,9 @@ export default function CheckoutPage() {
   const discountAmount = appliedCoupon?.calculatedAmount ?? 0;
   const adjustedTotal = Math.max(0, subtotal - subtotalDiscount + adjustedShipping);
 
-  // An offer in the cart that does not allow a coupon code: a code already applied is taken off (the order would be refused),
-  // and the customer is told which offer it is.
-  const couponBlockedNote = couponBlockedBy.length > 0 ? couponBlockedText(couponBlockedBy) : '';
-  useEffect(() => {
-    if (couponBlockedBy.length > 0 && appliedCoupon) {
-      setAppliedCoupon(null);
-      setCouponError(couponBlockedText(couponBlockedBy));
-    }
-  }, [couponBlockedBy, appliedCoupon]);
+  // An offer in the cart that does not allow a coupon code: the box stays usable (a coupon for one particular book still works on
+  // the other books), but the customer is told about the offer; the server answers for the code that is typed.
+  const couponBlockedNote = couponBlockedBy.length > 0 ? couponBlockedHint(couponBlockedBy) : '';
 
   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
@@ -758,7 +752,7 @@ export default function CheckoutPage() {
               value={couponCode}
               onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
               placeholder="أدخل كود الخصم"
-              disabled={couponLoading || !!couponBlockedNote}
+              disabled={couponLoading}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
@@ -770,18 +764,19 @@ export default function CheckoutPage() {
               type="button"
               className="ghost-button"
               onClick={handleApplyCoupon}
-              disabled={couponLoading || !couponCode.trim() || !!couponBlockedNote}
+              disabled={couponLoading || !couponCode.trim()}
             >
               {couponLoading ? 'جاري التحقق...' : 'تطبيق'}
             </button>
           </div>
+          {couponError ? (
+            <div className="auth-alert auth-alert--error" style={{ marginTop: 8 }}>
+              {couponError}
+            </div>
+          ) : null}
           {couponBlockedNote ? (
             <div className="auth-alert auth-alert--warning" style={{ marginTop: 8 }} data-testid="coupon-blocked-note">
               {couponBlockedNote}
-            </div>
-          ) : couponError ? (
-            <div className="auth-alert auth-alert--error" style={{ marginTop: 8 }}>
-              {couponError}
             </div>
           ) : null}
         </>

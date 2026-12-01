@@ -304,7 +304,8 @@ test('الكوبون مع العرض: مسموح افتراضيًا، وبيتق
   await expect(page.getByTestId('offer-coupon-hint')).toContainText('يقدر يكتب كود كوبون');
   await choice.locator('label[title="يسمح باستخدام كوبون مع العرض"]').click();
   await expect(choice.getByRole('checkbox', { name: 'يسمح باستخدام كوبون مع العرض' })).not.toBeChecked();
-  await expect(page.getByTestId('offer-coupon-hint')).toContainText('هتظهر له رسالة فيها اسم العرض');
+  await expect(page.getByTestId('offer-coupon-hint')).toContainText('كوبون الطلب كله');
+  await expect(page.getByTestId('offer-coupon-hint')).toContainText('كوبون كتاب بعينه');
 
   await page.getByTestId('offer-save').click();
   await expect.poll(() => saved(rpcs).length).toBe(1);
