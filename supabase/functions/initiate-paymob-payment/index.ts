@@ -32,6 +32,7 @@
 //  still need an account: they are downloaded from it.
 // ════════════════════════════════════════════════════════════════════════
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { reportIncident } from '../_shared/incident.ts';
 import { applyOffers, couponBlockedMessage, couponBlockNames, OffersError } from '../_shared/offers.ts';
 
 const corsHeaders = {
@@ -268,6 +269,8 @@ Deno.serve(async (req) => {
 
   // Track coupon claim at handler scope so the catch block can release it
   let _claimedCouponCode: string | null = null;
+  let pendingMerchantOrderId: string | null = null;
+  let providerIntentionStarted = false;
 
   try {
     const supabase = createClient(
@@ -365,6 +368,14 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (pmError) {
         console.error('[paymob] payment method lookup error:', pmError);
+        await reportIncident(supabase, {
+          source: 'initiate-paymob-payment',
+          severity: 'error',
+          code: 'payment-method-read-failed',
+          summary: 'تعذر قراءة إعداد وسيلة الدفع قبل بدء عملية Paymob.',
+          context: { provider: normalizedProvider, databaseMessage: pmError.message },
+          fingerprintParts: [normalizedProvider],
+        });
         return jsonError('تعذر التحقق من طريقة الدفع.', 500);
       }
       const pmProvider = String(pm?.provider ?? '').toLowerCase().trim();
@@ -375,6 +386,14 @@ Deno.serve(async (req) => {
       integrationId = configId > 0 ? configId : (INTEGRATION_IDS[normalizedProvider] ?? 0);
       if (!integrationId) {
         console.error('[paymob] no integration id configured for provider:', normalizedProvider);
+        await reportIncident(supabase, {
+          source: 'initiate-paymob-payment',
+          severity: 'critical',
+          code: 'integration-id-missing',
+          summary: 'وسيلة دفع Paymob مفعلة دون Integration ID صالح.',
+          context: { provider: normalizedProvider, paymentMethodId },
+          fingerprintParts: [normalizedProvider],
+        });
         return jsonError(`بيانات Paymob غير مضبوطة للطريقة: ${provider}`, 500);
       }
     }
@@ -452,6 +471,13 @@ Deno.serve(async (req) => {
 
     if (vErr) {
       console.error('[paymob] variant fetch error:', vErr);
+      await reportIncident(supabase, {
+        source: 'initiate-paymob-payment',
+        severity: 'error',
+        code: 'product-validation-read-failed',
+        summary: 'تعذر التحقق من أسعار ومنتجات السلة قبل الدفع.',
+        context: { databaseMessage: vErr.message, itemCount: items.length },
+      });
       return jsonError('تعذر التحقق من المنتجات. حاول مرة أخرى بعد قليل.');
     }
     if (!variantRows || variantRows.length === 0) {
@@ -665,7 +691,8 @@ Deno.serve(async (req) => {
     async function releaseCouponIfNeeded() {
       if (_claimedCouponCode) {
         try {
-          await supabase.rpc('release_coupon', { p_coupon_code: _claimedCouponCode });
+          const { error } = await supabase.rpc('release_coupon', { p_coupon_code: _claimedCouponCode });
+          if (error) throw error;
           console.log(`[paymob] Coupon ${_claimedCouponCode} released after failure`);
           _claimedCouponCode = null;
         } catch (e) {
@@ -709,15 +736,52 @@ Deno.serve(async (req) => {
 
     if (rpcError) {
       console.error('[paymob] create_pending_payment error:', rpcError);
+      await reportIncident(supabase, {
+        source: 'initiate-paymob-payment',
+        severity: 'critical',
+        code: 'stock-reservation-failed',
+        summary: 'تعذر إنشاء عملية الدفع أو حجز المخزون قبل تحويل العميل إلى Paymob.',
+        context: {
+          provider: normalizedProvider,
+          databaseCode: rpcError.code,
+          databaseMessage: rpcError.message,
+          itemCount: normalizedItems.length,
+        },
+        fingerprintParts: [normalizedProvider, rpcError.code],
+      });
       await releaseCouponIfNeeded();
       return jsonError(friendlyRpcError(rpcError, 'تعذر حجز المنتجات. حاول مرة أخرى بعد قليل.'));
     }
+    pendingMerchantOrderId = merchantOrderId;
 
-    // Store the client-secret hash on the freshly-created pending payment.
-    await supabase
+    const failAndCleanup = async (reason: string, message: string) => {
+      const { data: cancelled, error: cancelError } = await supabase.rpc('cancel_pending_payment', {
+        p_merchant_order_id: merchantOrderId,
+        p_reason: reason,
+      });
+      if (cancelError || !cancelled?.success) {
+        console.error('[paymob] unable to cancel pending payment:', merchantOrderId, cancelError ?? cancelled);
+        return jsonError('تعذر بدء الدفع. تواصل معنا قبل المحاولة مرة أخرى.', 500);
+      }
+      if (!cancelled.already) await releaseCouponIfNeeded();
+      return jsonError(message);
+    };
+
+    // Mark that we are about to contact Paymob before the network call. A
+    // timeout must not free stock after Paymob might have created an intention.
+    const { data: secretSaved, error: secretError } = await supabase
       .from('pending_payments')
-      .update({ client_secret_hash: clientSecretHash })
-      .eq('merchant_order_id', merchantOrderId);
+      .update({
+        client_secret_hash: clientSecretHash,
+        paymob_intention_started_at: new Date().toISOString(),
+      })
+      .eq('merchant_order_id', merchantOrderId)
+      .select('id')
+      .single();
+    if (secretError || !secretSaved) {
+      console.error('[paymob] unable to store payment secret:', secretError);
+      return await failAndCleanup('Failed to store payment secret', 'تعذر بدء الدفع. حاول مرة أخرى.');
+    }
 
     // ── Paymob Intention API (single call) ──────────────────────────
     // `special_reference` carries OUR merchantOrderId so the webhook and the
@@ -726,16 +790,8 @@ Deno.serve(async (req) => {
     const firstName = nameParts[0] || 'NA';
     const lastName  = nameParts.slice(1).join(' ') || 'NA';
 
-    const failAndCleanup = async (reason: string, message: string) => {
-      await supabase.rpc('cancel_pending_payment', {
-        p_merchant_order_id: merchantOrderId,
-        p_reason: reason,
-      });
-      await releaseCouponIfNeeded();
-      return jsonError(message);
-    };
-
     console.log('[paymob] creating intention for', merchantOrderId);
+    providerIntentionStarted = true;
     const intentionRes = await fetch(`${PAYMOB_BASE_URL}/v1/intention/`, {
       method: 'POST',
       headers: {
@@ -769,10 +825,20 @@ Deno.serve(async (req) => {
     if (!intentionRes.ok) {
       const t = await intentionRes.text();
       console.error('[paymob] intention failed:', intentionRes.status, t.substring(0, 400));
-      return await failAndCleanup(
-        'Paymob intention failed',
-        'تعذر بدء عملية الدفع. حاول مرة أخرى بعد قليل.',
-      );
+      await reportIncident(supabase, {
+        source: 'initiate-paymob-payment',
+        severity: 'critical',
+        code: 'paymob-intention-failed',
+        summary: 'رفضت Paymob إنشاء جلسة دفع جديدة.',
+        context: { provider: normalizedProvider, httpStatus: intentionRes.status },
+        fingerprintParts: [normalizedProvider, intentionRes.status],
+      });
+      // A gateway/server error does not prove Paymob rejected the intention.
+      // Keep the hold until a provider check or an operator resolves it.
+      if (intentionRes.status >= 500 || intentionRes.status === 429) {
+        return jsonError('حالة بدء الدفع غير مؤكدة. تواصل معنا قبل إعادة المحاولة.', 500);
+      }
+      return await failAndCleanup('Paymob rejected intention', 'تعذر بدء عملية الدفع. حاول مرة أخرى بعد قليل.');
     }
 
     const intention = await intentionRes.json() as {
@@ -783,12 +849,20 @@ Deno.serve(async (req) => {
 
     if (!intention.client_secret) {
       console.error('[paymob] intention returned no client_secret:', JSON.stringify(intention).substring(0, 300));
-      return await failAndCleanup('No client_secret', 'Paymob لم يرسل بيانات الدفع');
+      await reportIncident(supabase, {
+        source: 'initiate-paymob-payment',
+        severity: 'critical',
+        code: 'paymob-client-secret-missing',
+        summary: 'أنشأت Paymob جلسة دفع دون Client Secret قابل للاستخدام.',
+        context: { provider: normalizedProvider, hasIntentionId: Boolean(intention.id) },
+        fingerprintParts: [normalizedProvider],
+      });
+      return jsonError('تعذر تأكيد بدء الدفع. تواصل معنا قبل إعادة المحاولة.', 500);
     }
 
     // intention_order_id is what arrives as `obj.order.id` in the webhook, so
     // storing it here keeps complete_pending_payment's order-match check intact.
-    await supabase
+    const { data: intentionSaved, error: intentionSaveError } = await supabase
       .from('pending_payments')
       .update({
         paymob_order_id:      intention.intention_order_id != null
@@ -796,7 +870,13 @@ Deno.serve(async (req) => {
           : null,
         paymob_client_secret: intention.client_secret,
       })
-      .eq('merchant_order_id', merchantOrderId);
+      .eq('merchant_order_id', merchantOrderId)
+      .select('id')
+      .single();
+    if (intentionSaveError || !intentionSaved) {
+      console.error('[paymob] intention created but could not be stored:', merchantOrderId, intentionSaveError);
+      return jsonError('تعذر تأكيد بدء الدفع. تواصل معنا قبل إعادة المحاولة.', 500);
+    }
 
     const paymentUrl =
       `${PAYMOB_BASE_URL}/unifiedcheckout/?publicKey=${encodeURIComponent(PAYMOB_PUBLIC_KEY)}` +
@@ -811,17 +891,42 @@ Deno.serve(async (req) => {
     });
   } catch (err) {
     console.error('[paymob] Unexpected error:', err);
-    // Release coupon if it was claimed before the error occurred
-    if (_claimedCouponCode) {
+    const monitoringClient = createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    );
+    await reportIncident(monitoringClient, {
+      source: 'initiate-paymob-payment',
+      severity: 'critical',
+      code: 'unexpected-error',
+      summary: 'حدث خطأ غير متوقع أثناء بدء عملية دفع Paymob.',
+      context: { message: err instanceof Error ? err.message : String(err) },
+    });
+    // A network failure after contacting Paymob has an unknown outcome. Keep
+    // the stock hold and coupon until the provider is reconciled.
+    if (pendingMerchantOrderId && providerIntentionStarted) {
+      return jsonError('حالة بدء الدفع غير مؤكدة. تواصل معنا قبل إعادة المحاولة.', 500);
+    }
+    if (_claimedCouponCode || pendingMerchantOrderId) {
       try {
         const sb = createClient(
           Deno.env.get('SUPABASE_URL')!,
           Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
         );
-        await sb.rpc('release_coupon', { p_coupon_code: _claimedCouponCode });
-        console.log(`[paymob] Coupon ${_claimedCouponCode} released after unexpected error`);
+        if (pendingMerchantOrderId) {
+          const { data: cancelled, error: cancelError } = await sb.rpc('cancel_pending_payment', {
+            p_merchant_order_id: pendingMerchantOrderId,
+            p_reason: 'Payment initiation failed before contacting Paymob',
+          });
+          if (cancelError || !cancelled?.success) throw cancelError ?? new Error('Cancellation refused');
+          if (cancelled.already) _claimedCouponCode = null;
+        }
+        if (_claimedCouponCode) {
+          const { error: releaseError } = await sb.rpc('release_coupon', { p_coupon_code: _claimedCouponCode });
+          if (releaseError) throw releaseError;
+        }
       } catch (e) {
-        console.warn('[paymob] release_coupon in catch failed:', e);
+        console.warn('[paymob] cleanup after unexpected error failed:', e);
       }
     }
     return jsonError('حدث خطأ غير متوقع. حاول مرة أخرى بعد قليل.', 500);
