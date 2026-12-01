@@ -13,17 +13,24 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
  *
  * `drag`: with a mouse the strip can also be grabbed and pulled sideways (a touch screen already swipes it);
  * a pull is not a click, so the card under the pointer is not opened when it ends.
+ *
+ * `autoMs`: the strip moves by itself, one card every `autoMs` milliseconds toward its end, and starts over from its
+ * first card once it is there. It waits while the pointer is over it or a card has focus, for a few seconds after a
+ * touch / pull / wheel / key, while the page is hidden, when nothing overflows, and for good when the visitor's system
+ * asks for reduced motion.
  */
 export default function ScrollRail({
   children,
   ariaLabel,
   className = '',
   drag = false,
+  autoMs,
 }: {
   children: React.ReactNode;
   ariaLabel: string;
   className?: string;
   drag?: boolean;
+  autoMs?: number;
 }) {
   const railRef = useRef<HTMLDivElement | null>(null);
   const [atStart, setAtStart] = useState(true);
@@ -64,6 +71,52 @@ export default function ScrollRail({
   };
 
   const hideAll = atStart && atEnd; // nothing overflows: no arrows at all
+
+  // Moving by itself (see `autoMs`).
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el || !autoMs || autoMs < 250) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    let over = false;
+    let busyUntil = 0;
+    const touched = () => { busyUntil = Date.now() + 5000; };
+    const enter = () => { over = true; };
+    const leave = () => { over = false; };
+    const tick = () => {
+      if (over || document.hidden || Date.now() < busyUntil) return;
+      const max = el.scrollWidth - el.clientWidth;
+      if (max <= 1) return;
+      if (Math.abs(el.scrollLeft) >= max - 1) {
+        el.scrollTo({ left: 0, behavior: 'smooth' });
+        return;
+      }
+      const style = getComputedStyle(el);
+      const gap = parseFloat(style.columnGap) || 0;
+      const first = el.firstElementChild as HTMLElement | null;
+      const step = (first?.offsetWidth ?? 160) + gap;
+      el.scrollBy({ left: (style.direction === 'rtl' ? -1 : 1) * step, behavior: 'smooth' });
+    };
+    const id = window.setInterval(tick, autoMs);
+    el.addEventListener('pointerenter', enter);
+    el.addEventListener('pointerleave', leave);
+    el.addEventListener('focusin', enter);
+    el.addEventListener('focusout', leave);
+    el.addEventListener('touchstart', touched, { passive: true });
+    el.addEventListener('pointerdown', touched);
+    el.addEventListener('wheel', touched, { passive: true });
+    el.addEventListener('keydown', touched);
+    return () => {
+      window.clearInterval(id);
+      el.removeEventListener('pointerenter', enter);
+      el.removeEventListener('pointerleave', leave);
+      el.removeEventListener('focusin', enter);
+      el.removeEventListener('focusout', leave);
+      el.removeEventListener('touchstart', touched);
+      el.removeEventListener('pointerdown', touched);
+      el.removeEventListener('wheel', touched);
+      el.removeEventListener('keydown', touched);
+    };
+  }, [autoMs]);
 
   // Pulling the strip with a mouse. scrollLeft moves the same way in both text directions: it is the
   // position of the view, so dragging the content right means the view goes left (a smaller scrollLeft).

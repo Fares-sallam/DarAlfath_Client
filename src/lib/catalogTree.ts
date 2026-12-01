@@ -80,6 +80,11 @@ export interface CatalogNode {
   strips_limit: number;
   /** shown as a strip on its parent's page */
   show_as_strip: boolean;
+  /** a strip of this node's sub-categories, each with its picture, right under the page's name and text (off until the dashboard turns it on) */
+  child_strip_show?: boolean;
+  /** the strip moves by itself, one card every `child_strip_secs` seconds, and starts over at the end */
+  child_strip_auto?: boolean;
+  child_strip_secs?: number;
   legacy_table: 'book_series' | 'categories' | null;
   legacy_id: string | null;
   created_at: string;

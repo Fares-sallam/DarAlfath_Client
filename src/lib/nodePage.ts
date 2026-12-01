@@ -46,8 +46,34 @@ export interface NodeStrip {
   total: number;
 }
 
+/** One card of the sub-categories strip: the node under the page's node, and how many books it holds. */
+export interface ChildCard {
+  node: CatalogNode;
+  total: number;
+}
+
+export interface ChildStripSettings {
+  show: boolean;
+  auto: boolean;
+  secs: number;
+}
+
+export const CHILD_STRIP_MAX_SECS = 10;
+
+/** How the sub-categories strip of a page is set (a column the node does not have yet reads as its default: not shown, moving, every second). */
+export function childStripSettings(node: Pick<CatalogNode, 'child_strip_show' | 'child_strip_auto' | 'child_strip_secs'>): ChildStripSettings {
+  const secs = Number(node.child_strip_secs);
+  return {
+    show: node.child_strip_show === true,
+    auto: node.child_strip_auto !== false,
+    secs: Number.isFinite(secs) ? Math.min(CHILD_STRIP_MAX_SECS, Math.max(1, Math.round(secs))) : 1,
+  };
+}
+
 export interface NodePageModel {
   node: CatalogNode;
+  /** the nodes under it that have books and are shown as strips, for the strip of pictures; whether it is drawn is `childStripSettings` */
+  cards: ChildCard[];
   /** 'strips': one strip per node under it; 'grid': one list of books (the page has nothing to split into) */
   mode: 'strips' | 'grid';
   strips: NodeStrip[];
@@ -71,6 +97,12 @@ export function buildNodePage(
   const booksOf = (id: string) => [...productIdsUnder(nodes, links, id)].map((pid) => byId.get(pid)).filter((p): p is ProductItem => Boolean(p));
 
   const all = booksOf(node.id);
+  const cards: ChildCard[] = [];
+  for (const child of childrenOf(nodes, node.id, 'web')) {
+    if (!child.show_as_strip) continue;
+    const total = booksOf(child.id).length;
+    if (total > 0) cards.push({ node: child, total });
+  }
   const strips: NodeStrip[] = [];
   const covered = new Set<string>();
   if (node.page_layout !== 'grid') {
@@ -85,7 +117,7 @@ export function buildNodePage(
   }
 
   const rest = orderBooks(all.filter((b) => !covered.has(b.product_id)), node.id, links, node.books_sort_web);
-  return { node, mode: strips.length > 0 ? 'strips' : 'grid', strips, rest, total: all.length };
+  return { node, cards, mode: strips.length > 0 ? 'strips' : 'grid', strips, rest, total: all.length };
 }
 
 /** Where a node's own page lives: a series keeps the address it always had. */

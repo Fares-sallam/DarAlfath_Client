@@ -4,11 +4,12 @@ import BooksFilterBar from '@/components/BooksFilterBar';
 import NodeHero, { hasNodeIntro } from '@/components/NodeHero';
 import { useNodePagePreview } from '@/lib/displayPreview';
 import NodeStrips from '@/components/NodeStrips';
+import NodeChildStrip from '@/components/NodeChildStrip';
 import ProductCard from '@/components/ProductCard';
 import SectionHeader from '@/components/SectionHeader';
 import { applyFilters, authorOptions, parseFilters, priceBounds } from '@/lib/catalogFilters';
 import { NODE_TYPE_LABELS } from '@/lib/catalogTree';
-import { buildNodePage, productIdsUnder } from '@/lib/nodePage';
+import { buildNodePage, childStripSettings, productIdsUnder } from '@/lib/nodePage';
 import { useCatalogNodes, useNodeAliases, useProductNodeLinks } from '@/hooks/useCatalogTree';
 import { aliasRedirect } from '@/lib/nodeAliases';
 import {
@@ -85,7 +86,8 @@ export default function BooksPage() {
   const strips = nodePage?.mode === 'strips';
   // while the dashboard edits this page, its draft decides whether there is anything to show on top
   const pageDraft = useNodePagePreview(nodePage?.node.id);
-  const showHero = Boolean(nodePage && (strips || hasNodeIntro(pageDraft ? { ...nodePage.node, ...pageDraft } : nodePage.node)));
+  const hasChildStrip = Boolean(nodePage && nodePage.cards.length > 0 && childStripSettings(pageDraft ? { ...nodePage.node, ...pageDraft } : nodePage.node).show);
+  const showHero = Boolean(nodePage && (strips || hasChildStrip || hasNodeIntro(pageDraft ? { ...nodePage.node, ...pageDraft } : nodePage.node)));
   const waitingForNodes = Boolean((filters.node || filters.series) && (loadingNodes || loadingLinks));
 
   // Title, description and preview for this view of the catalog (a category and a series have their own);
@@ -181,6 +183,8 @@ export default function BooksPage() {
       {!isLoading && !waitingForNodes && showHero && nodePage ? (
         <NodeHero node={nodePage.node} total={nodePage.total} showAllLink={strips} />
       ) : null}
+
+      {!isLoading && !waitingForNodes && showHero && nodePage ? <NodeChildStrip page={nodePage} /> : null}
 
       {!isLoading && !waitingForNodes && strips && nodePage ? <NodeStrips page={nodePage} /> : null}
 
