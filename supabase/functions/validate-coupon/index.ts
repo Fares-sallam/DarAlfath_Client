@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { applyOffers, OffersError, type CartLine } from '../_shared/offers.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -192,6 +193,7 @@ Deno.serve(async (req) => {
         .select('*')
         .in('id', variantIds);
       const vmap = new Map((variantRows ?? []).map((v) => [v.id, v]));
+      const cartLines: CartLine[] = [];
       for (const it of itemList) {
         const v = vmap.get(it.variant_id as string);
         if (!v) continue;
@@ -200,8 +202,21 @@ Deno.serve(async (req) => {
         const isDigital = v.variant_type === 'رقمي' || v.variant_type === 'digital';
         if (!isDigital) hasPhysical = true;
         const qty = isDigital ? 1 : Math.min(99, Math.max(1, Math.floor(Number(it.quantity) || 1)));
-        serverSubtotal += realPrice * qty;
-        lineByProduct.set(v.product_id, (lineByProduct.get(v.product_id) ?? 0) + realPrice * qty);
+        cartLines.push({ product_id: v.product_id, variant_id: v.id, quantity: qty, price_per_item: realPrice, is_digital: isDigital });
+      }
+      // The live offers («إدارة الكوبونات والخصم») come off first, exactly as the order functions do, so the coupon is
+      // worked out on what the customer really pays.
+      let priced: CartLine[] = cartLines;
+      try {
+        priced = (await applyOffers(supabase, cartLines, caller, countryId ?? null)).lines;
+      } catch (offersErr) {
+        if (!(offersErr instanceof OffersError)) throw offersErr;
+        console.error('[validate-coupon] offers failed:', offersErr.message);
+        return jsonOk({ valid: false, error: 'تعذر حساب العروض الآن. حاول مرة أخرى بعد قليل.' });
+      }
+      for (const l of priced) {
+        serverSubtotal += l.price_per_item * l.quantity;
+        lineByProduct.set(l.product_id, (lineByProduct.get(l.product_id) ?? 0) + l.price_per_item * l.quantity);
       }
     }
     const resolved = serverSubtotal > 0;

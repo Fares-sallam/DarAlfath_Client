@@ -193,7 +193,7 @@ export default function OrdersPage() {
                       <Link to={`/book/${item.product_id}`} className="order-item-row" key={item.id}>
                         <span>{item.products?.title || 'منتج'}</span>
                         <small>{item.product_variants?.variant_name || 'نسخة'} × {item.quantity}</small>
-                        <b>{formatMoney((item.price_per_item - item.discount_per_item) * item.quantity, currency)}</b>
+                        <b>{item.price_per_item === 0 ? 'مجانًا' : formatMoney((item.price_per_item - item.discount_per_item) * item.quantity, currency)}</b>
                       </Link>
                     ))}
                   </div>

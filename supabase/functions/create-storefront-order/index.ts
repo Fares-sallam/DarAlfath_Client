@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { applyOffers, OffersError } from '../_shared/offers.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -388,7 +389,7 @@ Deno.serve(async (req) => {
       return jsonError(`منتجات غير موجودة: ${missingVariants.join(', ')}`);
     }
 
-    const verifiedItems: Array<{
+    let verifiedItems: Array<{
       product_id: unknown; variant_id: unknown;
       quantity: number; price_per_item: number; is_digital: boolean;
     }> = [];
@@ -411,6 +412,29 @@ Deno.serve(async (req) => {
         price_per_item: realPrice,
         is_digital:     isDigital,
       });
+    }
+
+    // ── الخصومات والعروض («إدارة الكوبونات والخصم») ──────────────────────────
+    // The live offers (percentage, amount, «buy N get M free») are applied server side, from the database, to the prices
+    // just read: what comes back is what is charged (a free copy is its own line with price 0). Everything below (the
+    // free-shipping check, the coupon, the order itself) works on these lines.
+    try {
+      const priced = await applyOffers(
+        supabase,
+        verifiedItems.map((i) => ({
+          product_id: String(i.product_id), variant_id: String(i.variant_id),
+          quantity: i.quantity, price_per_item: i.price_per_item, is_digital: i.is_digital,
+        })),
+        isTrustedApp ? 'app' : 'web',
+        country?.id ?? null,
+      );
+      verifiedItems = priced.lines;
+    } catch (offersErr) {
+      if (offersErr instanceof OffersError) {
+        console.error('[create-order] offers failed:', offersErr.message);
+        return jsonError('تعذر حساب العروض الآن. حاول مرة أخرى بعد قليل.');
+      }
+      throw offersErr;
     }
 
     // ── منع الكتب الرقمية عبر هذا المسار (COD/غير-Paymob) ─────────────────

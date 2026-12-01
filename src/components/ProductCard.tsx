@@ -6,6 +6,8 @@ import { catalogPriceParts } from '@/hooks/useStorefront';
 import { useBookStock } from '@/hooks/useBookStock';
 import { useDisplaySettings } from '@/hooks/useDisplaySettings';
 import { useStockVisibility } from '@/hooks/useStockVisibility';
+import { useLiveOffers } from '@/hooks/useOffers';
+import { buyGetLabel, buyGetOf } from '@/lib/offers';
 import { discountText, isLowStock, isNewBook } from '@/lib/displaySettings';
 import { editionsLabel } from '@/lib/editions';
 import { lastCopiesBadge } from '@/lib/stockVisibility';
@@ -36,6 +38,8 @@ export default function ProductCard({
   const rafId = useRef(0);
 
   const display = useDisplaySettings();
+  // «اشتري 2 وخذ 1 مجانًا» (a percentage or amount offer already shows as the card's own discount)
+  const buyGet = buyGetOf(useLiveOffers().get(product.product_id));
   const show = display.card.show;
   const wished = isInWishlist(product.id);
   const variantLabel = editionsLabel(product.variant_count);
@@ -153,6 +157,10 @@ export default function ProductCard({
           <span className="book-card__discount-badge" aria-label={`خصم ${discountPct}%`} data-testid="card-discount">
             {discountText(display.card.discountStyle, discountPct, saved, product.currency_symbol)}
           </span>
+        ) : null}
+
+        {buyGet && show.discount.web ? (
+          <span className="book-card__offer" data-testid="card-offer">{buyGetLabel(buyGet)}</span>
         ) : null}
 
         {flagNew || flagLow ? (

@@ -82,7 +82,7 @@ export default function CheckoutPage() {
   usePrivateSeo('إتمام الطلب', '/checkout');
   const queryClient = useQueryClient();
   const {
-    items, subtotal, shipping: flatShipping, currencySymbol,
+    items, subtotal, listSubtotal, offerSavings, appliedOffers, freeUnits, shipping: flatShipping, currencySymbol,
     clearCart, unavailableRemoved, cartWeightKg,
   } = useCart();
   const { user } = useAuth();
@@ -963,6 +963,7 @@ export default function CheckoutPage() {
                 <div key={item.key}>
                   <span>
                     {item.title} - {item.variant_name} × {item.quantity}
+                    {freeUnits[item.variant_id] ? <small data-testid="order-item-free"> (منها {freeUnits[item.variant_id]} مجانًا)</small> : null}
                     {!item.is_digital && item.weight_kg != null && (
                       <small className="order-summary__item-weight">
                         {' '}({(item.weight_kg * item.quantity).toFixed(2)} كجم)
@@ -975,8 +976,15 @@ export default function CheckoutPage() {
 
               <div>
                 <span>الإجمالي الفرعي</span>
-                <b>{formatMoney(subtotal, currencySymbol)}</b>
+                <b>{formatMoney(listSubtotal, currencySymbol)}</b>
               </div>
+
+              {offerSavings > 0 ? (
+                <div className="order-summary__discount" data-testid="order-offer-savings">
+                  <span>{appliedOffers.length ? appliedOffers.map((a) => a.name).join('، ') : 'عرض'}</span>
+                  <b>- {formatMoney(offerSavings, currencySymbol)}</b>
+                </div>
+              ) : null}
 
               {appliedCoupon && discountAmount > 0 ? (
                 <div className="order-summary__discount">

@@ -20,6 +20,8 @@ import {
 import { useHomeLayoutRows } from '@/hooks/useCatalogTree';
 import { useDisplaySettings } from '@/hooks/useDisplaySettings';
 import { useStockVisibility } from '@/hooks/useStockVisibility';
+import { useLiveOffers } from '@/hooks/useOffers';
+import { endsText, offerHeadline } from '@/lib/offers';
 import { editionAvailability, lastCopiesNote } from '@/lib/stockVisibility';
 import { isLowStock } from '@/lib/displaySettings';
 import { physicalStock } from '@/lib/bookStock';
@@ -95,6 +97,7 @@ export default function BookDetailsPage() {
   );
   // «كتب قد تعجبك»: shown, titled and counted as the dashboard says («الصفحة الرئيسية ← أشرطة الصفحات التانية»)
   const { data: layoutRows = [] } = useHomeLayoutRows();
+  const liveOffers = useLiveOffers();
   const relatedStrip = pageStripOf(layoutRows, BOOK_RELATED_KEY);
   const relatedLimit = Math.min(Math.max(relatedStrip?.limit ?? 4, 1), 12);
   // what the owner chose to show on a book's page («تفاصيل العرض»)
@@ -432,6 +435,19 @@ export default function BookDetailsPage() {
               </>
             )}
           </div>
+
+          {/* The offers on now that cover this book («إدارة الكوبونات والخصم»): the price above already has the percentage / amount in it. */}
+          {(liveOffers.get(product.product_id) ?? []).length > 0 ? (
+            <ul className="bk3-offers" data-testid="book-offers" style={{ '--i': 6 } as React.CSSProperties}>
+              {(liveOffers.get(product.product_id) ?? []).map((o) => (
+                <li key={o.id} data-testid="book-offer">
+                  <b>{o.name}</b>
+                  <span>{offerHeadline(o, selectedVariant?.currency_symbol ?? product.currency_symbol ?? 'ج.م')}</span>
+                  {endsText(o.endsAt) ? <small>{endsText(o.endsAt)}</small> : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
 
           {showStockHint ? (
             <p className="bk3-stock-hint" data-testid="book-stock-hint" style={{ '--i': 6 } as React.CSSProperties}>

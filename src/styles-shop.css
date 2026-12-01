@@ -801,3 +801,65 @@ html.dark .apple-pay-button {
     color: #000;
   }
 }
+
+/* ── Offers («إدارة الكوبونات والخصم») ───────────────────────────────────────────────────────────────────────────────
+   «اشتري 2 وخذ 1 مجانًا» on a card sits on the cover's lower corner opposite the discount badge; on a book's page the offers on
+   now are a short list under the price; in the cart the free copies are named on their row and the saving has its own line. */
+.book-card__offer {
+  position: absolute;
+  bottom: 10px;
+  inset-inline-start: 10px;
+  z-index: 3;
+  max-width: calc(100% - 20px);
+  background: var(--blue-900, #003166);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  padding: 5px 10px;
+  border-radius: 20px;
+  box-shadow: 0 2px 10px rgba(0, 49, 102, 0.35);
+  pointer-events: none;
+}
+html.dark .book-card__offer {
+  background: #2aa3ab;
+  color: #00102a;
+  box-shadow: 0 2px 12px rgba(42, 163, 171, 0.45);
+}
+/* a card with both: the discount badge keeps the end corner, the offer the start corner; on a narrow card they stack */
+@media (max-width: 420px) {
+  .book-card__cover .book-card__offer + .book-card__flags,
+  .book-card__cover .book-card__discount-badge ~ .book-card__offer { bottom: 40px; }
+}
+
+.bk3-offers {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.bk3-offers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gold, #73c7cd) 16%, transparent);
+  font-size: 0.92rem;
+}
+.bk3-offers li b { font-weight: 800; }
+.bk3-offers li small { opacity: 0.75; }
+
+.cart-row__free {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gold, #73c7cd) 22%, transparent);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+.cart-summary__row--offer span,
+.cart-summary__row--offer b { color: var(--price-was, #b4232a); }

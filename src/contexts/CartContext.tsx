@@ -3,6 +3,7 @@ import type { ProductItem, ProductVariantItem } from '@/types/store';
 import { useCountry } from '@/contexts/CountryContext';
 import { useFreeShippingOffer, useStoreSettings, type FreeShippingOffer } from '@/hooks/useStorefront';
 import { supabase } from '@/lib/supabase';
+import { NO_CART_OFFERS, parseCartOffers, type CartOffers } from '@/lib/offers';
 
 export interface CartItem {
   key: string;
@@ -27,7 +28,16 @@ export interface CartItem {
 interface CartContextValue {
   items: CartItem[];
   count: number;
+  /** What the customer pays for the books: the cart's prices less the free copies of a «buy N get M free» offer. */
   subtotal: number;
+  /** The same books before the free copies come off (equal to `subtotal` when no offer applies). */
+  listSubtotal: number;
+  /** What the offers take off (the free copies). */
+  offerSavings: number;
+  /** Free copies per edition (variant id), from the offers that apply to this cart. */
+  freeUnits: Record<string, number>;
+  /** The offers that did something for this cart, by name. */
+  appliedOffers: { name: string; savings: number }[];
   shipping: number;
   total: number;
   currencySymbol: string;
@@ -130,6 +140,44 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(loadCartFromStorage);
 
   const [unavailableRemoved, setUnavailableRemoved] = useState<string[]>([]);
+
+  // The free copies of a «buy N get M free» offer, worked out by the database (the same function the order functions call), so
+  // the totals shown here are the totals charged. A failed or missing answer simply means no offers; the server prices the order.
+  const [cartOffers, setCartOffers] = useState<CartOffers>(NO_CART_OFFERS);
+  const offerKey = useMemo(
+    () => JSON.stringify(items.map((i) => [i.variant_id, i.quantity, i.price])) + (selectedCountry?.id ?? ''),
+    [items, selectedCountry?.id],
+  );
+  useEffect(() => {
+    if (items.length === 0) {
+      setCartOffers(NO_CART_OFFERS);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void (async () => {
+        const { data, error } = await supabase.rpc('apply_offers', {
+          p_items: items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity, unit_price: i.price })),
+          p_channel: 'web',
+          p_country: selectedCountry?.id ?? null,
+        });
+        if (cancelled) return;
+        setCartOffers(error ? NO_CART_OFFERS : parseCartOffers(data));
+      })();
+    }, 200);
+    return () => { cancelled = true; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offerKey]);
+
+  // A tab left open keeps its cart: look at the prices again when the customer comes back to it (offers start and end).
+  const [priceTick, setPriceTick] = useState(0);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setPriceTick((t) => t + 1);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
   // Variant-id sets already reconciled, so this never loops on its own writes.
   const reconciledRef = useRef<string>('');
 
@@ -147,7 +195,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const variantIds = items.map((item) => item.variant_id);
     if (variantIds.length === 0) return;
 
-    const signature = [...variantIds].sort().join(',');
+    const signature = [...variantIds].sort().join(',') + `|${priceTick}`;
     if (reconciledRef.current === signature) return;
 
     let cancelled = false;
@@ -155,7 +203,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     void (async () => {
       const { data, error } = await supabase
         .from('product_variants_public')
-        .select('variant_id')
+        .select('variant_id, price, country_id')
         .in('variant_id', variantIds);
 
       // Fail open: a network blip must never empty someone's cart.
@@ -164,15 +212,28 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const liveIds = new Set(data.map((row) => row.variant_id as string));
       const missing = items.filter((item) => !liveIds.has(item.variant_id));
 
-      reconciledRef.current = signature;
-      if (missing.length === 0) return;
+      // The price a book sells at now (a discount may have started or ended since it was added to the cart).
+      const livePrice = new Map<string, number>();
+      for (const row of data as { variant_id: string; price: number | string | null; country_id?: string | null }[]) {
+        const price = Number(row.price);
+        if (!Number.isFinite(price) || price <= 0) continue;
+        if (!livePrice.has(row.variant_id) || (selectedCountry?.id && row.country_id === selectedCountry.id)) livePrice.set(row.variant_id, price);
+      }
 
-      setUnavailableRemoved(missing.map((item) => item.title));
-      setItems((prev) => prev.filter((item) => liveIds.has(item.variant_id)));
+      reconciledRef.current = signature;
+      const repriced = items.some((item) => livePrice.has(item.variant_id) && livePrice.get(item.variant_id) !== item.price);
+      if (missing.length === 0 && !repriced) return;
+
+      if (missing.length > 0) setUnavailableRemoved(missing.map((item) => item.title));
+      setItems((prev) =>
+        prev
+          .filter((item) => liveIds.has(item.variant_id))
+          .map((item) => (livePrice.has(item.variant_id) ? { ...item, price: livePrice.get(item.variant_id) as number } : item)),
+      );
     })();
 
     return () => { cancelled = true; };
-  }, [items]);
+  }, [items, priceTick]);
 
   const dismissUnavailableNotice = () => setUnavailableRemoved([]);
 
@@ -250,10 +311,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const itemForVariant = (variantId: string) => items.find((item) => item.variant_id === variantId);
 
   const value = useMemo<CartContextValue>(() => {
-    const subtotal = items.reduce(
+    const listSubtotal = items.reduce(
       (acc, item) => acc + item.quantity * item.price,
       0
     );
+    // never more than the books cost, whatever an out-of-date answer says
+    const offerSavings = Math.min(listSubtotal, cartOffers.savings);
+    const subtotal = listSubtotal - offerSavings;
     const hasPhysicalItems = items.some((item) => !item.is_digital);
     const isEgypt = !selectedCountry || selectedCountry.code === 'EG';
     const freeShippingThreshold = isEgypt ? freeShippingThresholdValue : 0;
@@ -275,6 +339,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       items,
       count: items.reduce((acc, item) => acc + item.quantity, 0),
       subtotal,
+      listSubtotal,
+      offerSavings,
+      freeUnits: cartOffers.freeUnits,
+      appliedOffers: cartOffers.applied,
       shipping,
       total,
       currencySymbol,
@@ -291,7 +359,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       unavailableRemoved,
       dismissUnavailableNotice,
     };
-  }, [items, selectedCountry, shippingFlatRate, freeShippingThresholdValue, freeShippingOffer, unavailableRemoved]);
+  }, [items, selectedCountry, shippingFlatRate, freeShippingThresholdValue, freeShippingOffer, unavailableRemoved, cartOffers]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

@@ -32,6 +32,7 @@
 //  still need an account: they are downloaded from it.
 // ════════════════════════════════════════════════════════════════════════
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { applyOffers, OffersError } from '../_shared/offers.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin':  '*',
@@ -455,7 +456,7 @@ Deno.serve(async (req) => {
     }
 
     const variantMap = new Map(variantRows.map((v) => [v.id, v]));
-    const normalizedItems: Array<Record<string, unknown>> = [];
+    let normalizedItems: Array<Record<string, unknown>> = [];
     let subtotal = 0;
 
     for (const it of items) {
@@ -482,6 +483,30 @@ Deno.serve(async (req) => {
         price_per_item: realPrice,
         is_digital:     isDigital,
       });
+    }
+
+    // ── الخصومات والعروض («إدارة الكوبونات والخصم») ──────────────────────────
+    // The live offers (percentage, amount, «buy N get M free») are applied here, from the database, to the prices just
+    // read; the lines that come back are what is charged and what the order is created from (a free copy is its own line
+    // with price 0). The amount sent to Paymob, the pending payment and the order it becomes all use them.
+    try {
+      const priced = await applyOffers(
+        supabase,
+        normalizedItems.map((i) => ({
+          product_id: String(i.product_id), variant_id: String(i.variant_id),
+          quantity: Number(i.quantity), price_per_item: Number(i.price_per_item), is_digital: i.is_digital === true,
+        })),
+        isTrustedApp ? 'app' : 'web',
+        (country?.id as string | undefined) ?? null,
+      );
+      normalizedItems = priced.lines.map((l) => ({ ...l }));
+      subtotal = priced.subtotal;
+    } catch (offersErr) {
+      if (offersErr instanceof OffersError) {
+        console.error('[paymob] offers failed:', offersErr.message);
+        return jsonError('تعذر حساب العروض الآن. حاول مرة أخرى بعد قليل.');
+      }
+      throw offersErr;
     }
 
     // A guest can't buy a digital book: it is downloaded from the account.

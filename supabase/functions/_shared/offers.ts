@@ -1,0 +1,110 @@
+// Discounts and offers («إدارة الكوبونات والخصم»): what a cart really costs once the live offers are applied.
+//
+// The three order functions (create-storefront-order, initiate-paymob-payment, validate-coupon) all price a cart from the
+// database, never from what the browser says. They call this right after they have each copy's price, and charge the lines it
+// returns: unit prices after the percentage / amount offers, and a copy that a «buy N get M free» offer makes free comes back as
+// its own line with price 0 (so the order, its items and the payment amount all agree, with no change to the order SQL).
+// The arithmetic lives in the database (rpc apply_offers) so the card, the cart and these functions can never disagree.
+
+export interface CartLine {
+  product_id: string;
+  variant_id: string;
+  quantity: number;
+  price_per_item: number;
+  is_digital: boolean;
+}
+
+export interface AppliedOffer {
+  offer_id: string;
+  name: string;
+  kind: string;
+  savings: number;
+}
+
+export interface OfferResult {
+  /** The cart as it is charged. Same shape as the lines that came in. */
+  lines: CartLine[];
+  subtotal: number;
+  /** What the offers took off, against the prices that came in. */
+  savings: number;
+  applied: AppliedOffer[];
+}
+
+/** The slice of a Supabase client this needs (kept small so it can be tested with a stand-in). */
+export interface RpcClient {
+  rpc(
+    fn: string,
+    args: Record<string, unknown>,
+  ): PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }>;
+}
+
+export class OffersError extends Error {}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** The database has no `apply_offers` yet (the migration is not applied): behave as before, with no offers. */
+function isMissingFunction(error: { message?: string; code?: string }): boolean {
+  const text = `${error.code ?? ''} ${error.message ?? ''}`;
+  return /PGRST202|42883|Could not find the function|does not exist/i.test(text);
+}
+
+export async function applyOffers(
+  sb: RpcClient,
+  lines: CartLine[],
+  channel: 'web' | 'app',
+  countryId: string | null,
+): Promise<OfferResult> {
+  const plain = (): OfferResult => {
+    const subtotal = round2(lines.reduce((s, l) => s + l.price_per_item * l.quantity, 0));
+    return { lines, subtotal, savings: 0, applied: [] };
+  };
+  if (lines.length === 0) return plain();
+
+  const { data, error } = await sb.rpc('apply_offers', {
+    p_items: lines.map((l) => ({ variant_id: l.variant_id, quantity: l.quantity, unit_price: l.price_per_item })),
+    p_channel: channel,
+    p_country: countryId,
+  });
+
+  if (error) {
+    if (isMissingFunction(error)) return plain();
+    throw new OffersError(error.message || 'apply_offers failed');
+  }
+
+  const res = data as {
+    lines?: { variant_id: string; product_id: string; quantity: number; price_per_item: number }[];
+    subtotal?: number;
+    savings?: number;
+    applied?: AppliedOffer[];
+  } | null;
+  if (!res || !Array.isArray(res.lines)) throw new OffersError('apply_offers returned no lines');
+
+  const digitalByVariant = new Map(lines.map((l) => [l.variant_id, l.is_digital]));
+  const out: CartLine[] = res.lines.map((l) => {
+    const price = Number(l.price_per_item);
+    const quantity = Math.floor(Number(l.quantity));
+    if (!Number.isFinite(price) || price < 0 || !Number.isFinite(quantity) || quantity < 1 || !digitalByVariant.has(l.variant_id)) {
+      throw new OffersError('apply_offers returned a line that does not match the cart');
+    }
+    return {
+      product_id: l.product_id,
+      variant_id: l.variant_id,
+      quantity,
+      price_per_item: price,
+      is_digital: digitalByVariant.get(l.variant_id) === true,
+    };
+  });
+
+  // Every copy that went in must come out (paid or free): an offer never adds or drops books.
+  const want = new Map<string, number>();
+  for (const l of lines) want.set(l.variant_id, (want.get(l.variant_id) ?? 0) + l.quantity);
+  const got = new Map<string, number>();
+  for (const l of out) got.set(l.variant_id, (got.get(l.variant_id) ?? 0) + l.quantity);
+  for (const [variant, qty] of want) {
+    if (got.get(variant) !== qty) throw new OffersError('apply_offers changed the quantities of the cart');
+  }
+
+  const subtotal = round2(out.reduce((s, l) => s + l.price_per_item * l.quantity, 0));
+  const before = lines.reduce((s, l) => s + l.price_per_item * l.quantity, 0);
+  return { lines: out, subtotal, savings: round2(before - subtotal), applied: Array.isArray(res.applied) ? res.applied : [] };
+}

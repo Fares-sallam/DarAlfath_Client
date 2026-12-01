@@ -13,7 +13,10 @@ export default function CartPage() {
   const {
     items,
     count,
-    subtotal,
+    listSubtotal,
+    offerSavings,
+    appliedOffers,
+    freeUnits,
     shipping,
     total,
     currencySymbol,
@@ -70,6 +73,11 @@ export default function CartPage() {
                   <h3>{item.title}</h3>
                   <p>{item.variant_name}</p>
                   <span className="cart-row__type">{item.variant_type}</span>
+                  {freeUnits[item.variant_id] ? (
+                    <span className="cart-row__free" data-testid="cart-row-free">
+                      {freeUnits[item.variant_id] === 1 ? 'نسخة مجانًا' : `${freeUnits[item.variant_id]} نسخ مجانًا`} (عرض)
+                    </span>
+                  ) : null}
                 </div>
 
                 <div className="cart-row__controls">
@@ -110,8 +118,15 @@ export default function CartPage() {
 
             <div className="cart-summary__row">
               <span>الإجمالي الفرعي</span>
-              <b>{formatMoney(subtotal, currencySymbol)}</b>
+              <b>{formatMoney(listSubtotal, currencySymbol)}</b>
             </div>
+
+            {offerSavings > 0 ? (
+              <div className="cart-summary__row cart-summary__row--offer" data-testid="cart-offer-savings">
+                <span>{appliedOffers.length ? appliedOffers.map((a) => a.name).join('، ') : 'عرض'}</span>
+                <b>- {formatMoney(offerSavings, currencySymbol)}</b>
+              </div>
+            ) : null}
 
             <div className="cart-summary__row">
               <span>الشحن</span>
