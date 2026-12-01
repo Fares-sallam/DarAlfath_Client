@@ -1,5 +1,5 @@
 // deno test supabase/functions/_shared/offers.test.ts
-import { applyOffers, OffersError, type CartLine, type RpcClient } from './offers.ts';
+import { applyOffers, couponBlockedMessage, OffersError, type CartLine, type RpcClient } from './offers.ts';
 
 function assertEquals(actual: unknown, expected: unknown, msg = '') {
   const a = JSON.stringify(actual);
@@ -118,4 +118,41 @@ Deno.test('an empty cart makes no call', async () => {
   const out = await applyOffers(client({}, seen), [], 'web', null);
   assertEquals(seen, []);
   assertEquals(out.subtotal, 0);
+});
+
+Deno.test('a discounted (not free) copy is charged at its discounted price and counted as a saving', async () => {
+  const out = await applyOffers(
+    client({
+      data: {
+        lines: [
+          { variant_id: A, product_id: PA, quantity: 2, price_per_item: 100, free: false },
+          { variant_id: A, product_id: PA, quantity: 1, price_per_item: 50, free: false, list_price: 100, discount_percent: 50 },
+          { variant_id: B, product_id: PB, quantity: 1, price_per_item: 60, free: false },
+        ],
+        applied: [],
+      },
+    }),
+    cart, 'web', null,
+  );
+  assertEquals(out.subtotal, 310);
+  assertEquals(out.savings, 50);
+});
+
+Deno.test('the offers that do not allow a coupon are reported, and an empty answer means a coupon may be used', async () => {
+  const lines = [{ variant_id: A, product_id: PA, quantity: 3, price_per_item: 100 }, { variant_id: B, product_id: PB, quantity: 1, price_per_item: 60 }];
+  const blocked = await applyOffers(client({ data: { lines, coupon_blocked_by: ['الجمعة البيضاء', 'عرض تاني'] } }), cart, 'web', null);
+  assertEquals(blocked.couponBlockedBy, ['الجمعة البيضاء', 'عرض تاني']);
+  const open = await applyOffers(client({ data: { lines, coupon_blocked_by: [] } }), cart, 'web', null);
+  assertEquals(open.couponBlockedBy, []);
+  const older = await applyOffers(client({ data: { lines } }), cart, 'web', null);
+  assertEquals(older.couponBlockedBy, []);
+  const junk = await applyOffers(client({ data: { lines, coupon_blocked_by: ['ok', 5, null, ''] } }), cart, 'web', null);
+  assertEquals(junk.couponBlockedBy, ['ok']);
+  const missing = await applyOffers(client({ error: { code: 'PGRST202', message: 'Could not find the function' } }), cart, 'web', null);
+  assertEquals(missing.couponBlockedBy, []);
+});
+
+Deno.test('the refusal names the offers', () => {
+  assertEquals(couponBlockedMessage(['الجمعة البيضاء']), 'هذا الكود لا يُستخدم مع العرض «الجمعة البيضاء» الموجود في سلتك.');
+  assertEquals(couponBlockedMessage(['أ', 'ب']), 'هذا الكود لا يُستخدم مع العروض «أ»، «ب» الموجود في سلتك.');
 });

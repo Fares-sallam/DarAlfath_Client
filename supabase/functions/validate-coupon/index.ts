@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { applyOffers, OffersError, type CartLine } from '../_shared/offers.ts';
+import { applyOffers, couponBlockedMessage, OffersError, type CartLine } from '../_shared/offers.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -208,7 +208,10 @@ Deno.serve(async (req) => {
       // worked out on what the customer really pays.
       let priced: CartLine[] = cartLines;
       try {
-        priced = (await applyOffers(supabase, cartLines, caller, countryId ?? null)).lines;
+        const result = await applyOffers(supabase, cartLines, caller, countryId ?? null);
+        priced = result.lines;
+        // an offer in this cart that does not allow a coupon code
+        if (result.couponBlockedBy.length > 0) return jsonOk({ valid: false, error: couponBlockedMessage(result.couponBlockedBy) });
       } catch (offersErr) {
         if (!(offersErr instanceof OffersError)) throw offersErr;
         console.error('[validate-coupon] offers failed:', offersErr.message);

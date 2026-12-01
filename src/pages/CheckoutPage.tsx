@@ -12,6 +12,7 @@ import { useCountry } from '@/contexts/CountryContext';
 import { formatMoney, usePaymentMethods, useStoreSettings, useShippingRate } from '@/hooks/useStorefront';
 import { isApplePaySupported } from '@/lib/applePay';
 import { supabase } from '@/lib/supabase';
+import { couponBlockedText, offerUnitsText } from '@/lib/offers';
 import {
   EMPTY_CHECKOUT,
   firstIncompleteStep,
@@ -82,7 +83,7 @@ export default function CheckoutPage() {
   usePrivateSeo('إتمام الطلب', '/checkout');
   const queryClient = useQueryClient();
   const {
-    items, subtotal, listSubtotal, offerSavings, appliedOffers, freeUnits, shipping: flatShipping, currencySymbol,
+    items, subtotal, listSubtotal, offerSavings, appliedOffers, offerUnits, couponBlockedBy, shipping: flatShipping, currencySymbol,
     clearCart, unavailableRemoved, cartWeightKg,
   } = useCart();
   const { user } = useAuth();
@@ -272,6 +273,16 @@ export default function CheckoutPage() {
     : 0;
   const discountAmount = appliedCoupon?.calculatedAmount ?? 0;
   const adjustedTotal = Math.max(0, subtotal - subtotalDiscount + adjustedShipping);
+
+  // An offer in the cart that does not allow a coupon code: a code already applied is taken off (the order would be refused),
+  // and the customer is told which offer it is.
+  const couponBlockedNote = couponBlockedBy.length > 0 ? couponBlockedText(couponBlockedBy) : '';
+  useEffect(() => {
+    if (couponBlockedBy.length > 0 && appliedCoupon) {
+      setAppliedCoupon(null);
+      setCouponError(couponBlockedText(couponBlockedBy));
+    }
+  }, [couponBlockedBy, appliedCoupon]);
 
   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
@@ -747,7 +758,7 @@ export default function CheckoutPage() {
               value={couponCode}
               onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
               placeholder="أدخل كود الخصم"
-              disabled={couponLoading}
+              disabled={couponLoading || !!couponBlockedNote}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
@@ -759,12 +770,16 @@ export default function CheckoutPage() {
               type="button"
               className="ghost-button"
               onClick={handleApplyCoupon}
-              disabled={couponLoading || !couponCode.trim()}
+              disabled={couponLoading || !couponCode.trim() || !!couponBlockedNote}
             >
               {couponLoading ? 'جاري التحقق...' : 'تطبيق'}
             </button>
           </div>
-          {couponError ? (
+          {couponBlockedNote ? (
+            <div className="auth-alert auth-alert--warning" style={{ marginTop: 8 }} data-testid="coupon-blocked-note">
+              {couponBlockedNote}
+            </div>
+          ) : couponError ? (
             <div className="auth-alert auth-alert--error" style={{ marginTop: 8 }}>
               {couponError}
             </div>
@@ -963,7 +978,7 @@ export default function CheckoutPage() {
                 <div key={item.key}>
                   <span>
                     {item.title} - {item.variant_name} × {item.quantity}
-                    {freeUnits[item.variant_id] ? <small data-testid="order-item-free"> (منها {freeUnits[item.variant_id]} مجانًا)</small> : null}
+                    {offerUnits[item.variant_id] ? <small data-testid="order-item-free"> ({offerUnitsText(offerUnits[item.variant_id])})</small> : null}
                     {!item.is_digital && item.weight_kg != null && (
                       <small className="order-summary__item-weight">
                         {' '}({(item.weight_kg * item.quantity).toFixed(2)} كجم)

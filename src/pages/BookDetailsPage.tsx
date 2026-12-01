@@ -444,6 +444,7 @@ export default function BookDetailsPage() {
                   <b>{o.name}</b>
                   <span>{offerHeadline(o, selectedVariant?.currency_symbol ?? product.currency_symbol ?? 'ج.م')}</span>
                   {endsText(o.endsAt) ? <small>{endsText(o.endsAt)}</small> : null}
+                  {!o.allowCoupon ? <small data-testid="book-offer-no-coupon">لا يُجمع مع كود خصم</small> : null}
                 </li>
               ))}
             </ul>

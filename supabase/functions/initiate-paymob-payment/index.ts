@@ -32,7 +32,7 @@
 //  still need an account: they are downloaded from it.
 // ════════════════════════════════════════════════════════════════════════
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { applyOffers, OffersError } from '../_shared/offers.ts';
+import { applyOffers, couponBlockedMessage, OffersError } from '../_shared/offers.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin':  '*',
@@ -501,6 +501,10 @@ Deno.serve(async (req) => {
       );
       normalizedItems = priced.lines.map((l) => ({ ...l }));
       subtotal = priced.subtotal;
+      // an offer in this cart that does not allow a coupon code: refuse before a payment is started, saying which offer
+      if (couponCode && String(couponCode).trim() && priced.couponBlockedBy.length > 0) {
+        return jsonError(couponBlockedMessage(priced.couponBlockedBy));
+      }
     } catch (offersErr) {
       if (offersErr instanceof OffersError) {
         console.error('[paymob] offers failed:', offersErr.message);

@@ -14,8 +14,10 @@ export interface LiveOfferRow {
   value: number | string | null;
   buy_qty: number | null;
   get_qty: number | null;
+  get_discount?: number | string | null;
   same_product_only: boolean;
   include_digital: boolean;
+  allow_coupon?: boolean;
   channel: 'all' | 'web' | 'app';
   country_id: string | null;
   ends_at: string | null;
@@ -29,7 +31,11 @@ export interface ProductOffer {
   value: number | null;
   buyQty: number | null;
   getQty: number | null;
+  /** buy-and-get: the percentage off the copies after the bought ones (100 = free) */
+  getDiscount: number;
   sameProductOnly: boolean;
+  /** may a coupon code be used with this offer */
+  allowCoupon: boolean;
   endsAt: string | null;
 }
 
@@ -48,7 +54,9 @@ export function offersByProduct(rows: readonly LiveOfferRow[], countryId: string
       value: r.value == null ? null : Number(r.value),
       buyQty: r.buy_qty,
       getQty: r.get_qty,
+      getDiscount: r.get_discount == null ? 100 : Number(r.get_discount),
       sameProductOnly: !!r.same_product_only,
+      allowCoupon: r.allow_coupon !== false,
       endsAt: r.ends_at,
     });
     out.set(r.product_id, list);
@@ -56,14 +64,17 @@ export function offersByProduct(rows: readonly LiveOfferRow[], countryId: string
   return out;
 }
 
-/** «اشتري 2 وخذ 1 مجانًا» */
-export const buyGetLabel = (o: Pick<ProductOffer, 'buyQty' | 'getQty'>): string => `اشتري ${o.buyQty} وخذ ${o.getQty} مجانًا`;
+/** 20 -> «20», 12.5 -> «12.5» (the same digits the rest of the labels use) */
+const num = (n: number) => String(Math.round(n * 100) / 100);
+
+/** «اشتري 2 وخذ 1 مجانًا» or, when the next copies are only discounted, «اشتري 2 وخذ 1 بخصم 20٪» */
+export const buyGetLabel = (o: Pick<ProductOffer, 'buyQty' | 'getQty'> & { getDiscount?: number }): string =>
+  (o.getDiscount ?? 100) >= 100 ? `اشتري ${o.buyQty} وخذ ${o.getQty} مجانًا` : `اشتري ${o.buyQty} وخذ ${o.getQty} بخصم ${num(o.getDiscount as number)}٪`;
 
 /** What an offer does, in one line («خصم 20٪», «خصم 10 ج.م», «اشتري 2 وخذ 1 مجانًا»). */
 export function offerHeadline(o: ProductOffer, currency = 'ج.م'): string {
-  const n = (v: number | null) => new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 2 }).format(Number(v));
-  if (o.kind === 'percent') return `خصم ${n(o.value)}٪`;
-  if (o.kind === 'amount') return `خصم ${n(o.value)} ${currency} على كل نسخة`;
+  if (o.kind === 'percent') return `خصم ${num(Number(o.value))}٪`;
+  if (o.kind === 'amount') return `خصم ${num(Number(o.value))} ${currency} على كل نسخة`;
   return buyGetLabel(o) + (o.sameProductOnly ? ' (على نفس الكتاب)' : '');
 }
 
@@ -87,34 +98,56 @@ export function endsText(endsAt: string | null, now: Date = new Date()): string 
 // ── the cart ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface CartOffers {
-  /** what the offers take off the cart (the free copies), in the shop's currency */
+  /** what the offers take off the cart (the free and discounted copies), in the shop's currency */
   savings: number;
-  /** free copies per edition (variant id) */
-  freeUnits: Record<string, number>;
+  /** the copies an offer made free or cheaper, per edition (variant id): how many, and the percentage off */
+  offerUnits: Record<string, { qty: number; percent: number }[]>;
   applied: { name: string; savings: number }[];
+  /** names of the offers in this cart that do not allow a coupon code with them */
+  couponBlockedBy: string[];
 }
 
-export const NO_CART_OFFERS: CartOffers = { savings: 0, freeUnits: {}, applied: [] };
+export const NO_CART_OFFERS: CartOffers = { savings: 0, offerUnits: {}, applied: [], couponBlockedBy: [] };
 
 /** What `apply_offers` answered, read safely (anything unexpected counts as no offers: the order functions price the order anyway). */
 export function parseCartOffers(data: unknown): CartOffers {
-  const d = data as { lines?: unknown; applied?: unknown } | null;
+  const d = data as { lines?: unknown; applied?: unknown; coupon_blocked_by?: unknown } | null;
   if (!d || !Array.isArray(d.lines)) return NO_CART_OFFERS;
-  const freeUnits: Record<string, number> = {};
+  const offerUnits: Record<string, { qty: number; percent: number }[]> = {};
   let savings = 0;
   for (const raw of d.lines) {
-    const l = raw as { variant_id?: unknown; quantity?: unknown; free?: unknown; list_price?: unknown };
-    if (l.free !== true || typeof l.variant_id !== 'string') continue;
+    const l = raw as { variant_id?: unknown; quantity?: unknown; price_per_item?: unknown; list_price?: unknown };
+    if (typeof l.variant_id !== 'string' || l.list_price == null) continue;
     const qty = Math.floor(Number(l.quantity));
     const list = Number(l.list_price);
-    if (!Number.isFinite(qty) || qty < 1 || !Number.isFinite(list) || list < 0) continue;
-    freeUnits[l.variant_id] = (freeUnits[l.variant_id] ?? 0) + qty;
-    savings += qty * list;
+    const paid = Number(l.price_per_item);
+    if (!Number.isFinite(qty) || qty < 1 || !Number.isFinite(list) || list <= 0 || !Number.isFinite(paid) || paid < 0 || paid >= list) continue;
+    (offerUnits[l.variant_id] ??= []).push({ qty, percent: Math.round(((list - paid) / list) * 100) });
+    savings += qty * (list - paid);
   }
   const applied = Array.isArray(d.applied)
     ? (d.applied as { name?: unknown; savings?: unknown }[])
         .filter((a) => typeof a.name === 'string' && Number(a.savings) > 0)
         .map((a) => ({ name: a.name as string, savings: Number(a.savings) }))
     : [];
-  return { savings: Math.round(savings * 100) / 100, freeUnits, applied };
+  const couponBlockedBy = Array.isArray(d.coupon_blocked_by)
+    ? (d.coupon_blocked_by as unknown[]).filter((n): n is string => typeof n === 'string' && n.length > 0)
+    : [];
+  return { savings: Math.round(savings * 100) / 100, offerUnits, applied, couponBlockedBy };
+}
+
+/** «نسخة مجانًا» / «2 نسخ بخصم 20٪» for one edition's row in the cart. */
+export function offerUnitsText(units: readonly { qty: number; percent: number }[] | undefined): string {
+  if (!units?.length) return '';
+  return units
+    .map(({ qty, percent }) => {
+      const copies = qty === 1 ? 'نسخة' : qty === 2 ? 'نسختان' : `${qty} نسخ`;
+      return percent >= 100 ? `${copies} مجانًا` : `${copies} بخصم ${percent}٪`;
+    })
+    .join('، ');
+}
+
+/** What a customer is told when a coupon cannot be used because of an offer in the cart. */
+export function couponBlockedText(names: readonly string[]): string {
+  return `كود الخصم لا يُستخدم مع ${names.length > 1 ? 'العروض' : 'العرض'} ${names.map((n) => `«${n}»`).join('، ')} الموجود في سلتك.`;
 }

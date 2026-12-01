@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { applyOffers, OffersError } from '../_shared/offers.ts';
+import { applyOffers, couponBlockedMessage, OffersError } from '../_shared/offers.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -429,6 +429,10 @@ Deno.serve(async (req) => {
         country?.id ?? null,
       );
       verifiedItems = priced.lines;
+      // an offer in this cart that does not allow a coupon code: refuse before anything is created, saying which offer
+      if (couponCode && String(couponCode).trim() && priced.couponBlockedBy.length > 0) {
+        return jsonError(couponBlockedMessage(priced.couponBlockedBy));
+      }
     } catch (offersErr) {
       if (offersErr instanceof OffersError) {
         console.error('[create-order] offers failed:', offersErr.message);

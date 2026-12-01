@@ -6,6 +6,7 @@ import { formatMoney } from '@/hooks/useStorefront';
 import { usePrivateSeo } from '@/hooks/useSeo';
 import { OrnamentDivider } from '@/components/Ornament';
 import FreeShippingBar from '@/components/FreeShippingBar';
+import { offerUnitsText } from '@/lib/offers';
 
 export default function CartPage() {
   usePrivateSeo('سلة المشتريات', '/cart');
@@ -16,7 +17,7 @@ export default function CartPage() {
     listSubtotal,
     offerSavings,
     appliedOffers,
-    freeUnits,
+    offerUnits,
     shipping,
     total,
     currencySymbol,
@@ -73,9 +74,9 @@ export default function CartPage() {
                   <h3>{item.title}</h3>
                   <p>{item.variant_name}</p>
                   <span className="cart-row__type">{item.variant_type}</span>
-                  {freeUnits[item.variant_id] ? (
+                  {offerUnits[item.variant_id] ? (
                     <span className="cart-row__free" data-testid="cart-row-free">
-                      {freeUnits[item.variant_id] === 1 ? 'نسخة مجانًا' : `${freeUnits[item.variant_id]} نسخ مجانًا`} (عرض)
+                      {offerUnitsText(offerUnits[item.variant_id])} (عرض)
                     </span>
                   ) : null}
                 </div>

@@ -3,7 +3,8 @@
 // The three order functions (create-storefront-order, initiate-paymob-payment, validate-coupon) all price a cart from the
 // database, never from what the browser says. They call this right after they have each copy's price, and charge the lines it
 // returns: unit prices after the percentage / amount offers, and a copy that a «buy N get M free» offer makes free comes back as
-// its own line with price 0 (so the order, its items and the payment amount all agree, with no change to the order SQL).
+// its own line, priced after its discount (price 0 when the offer makes it free), so the order, its items and the payment amount
+// all agree with no change to the order SQL.
 // The arithmetic lives in the database (rpc apply_offers) so the card, the cart and these functions can never disagree.
 
 export interface CartLine {
@@ -28,6 +29,14 @@ export interface OfferResult {
   /** What the offers took off, against the prices that came in. */
   savings: number;
   applied: AppliedOffer[];
+  /** Names of the offers in effect in this cart that do not allow a coupon code with them (empty: a coupon may be used). */
+  couponBlockedBy: string[];
+}
+
+/** What a customer is told when a coupon is refused because of an offer in the cart. */
+export function couponBlockedMessage(names: readonly string[]): string {
+  const list = names.map((n) => `«${n}»`).join('، ');
+  return `هذا الكود لا يُستخدم مع ${names.length > 1 ? 'العروض' : 'العرض'} ${list} الموجود في سلتك.`;
 }
 
 /** The slice of a Supabase client this needs (kept small so it can be tested with a stand-in). */
@@ -56,7 +65,7 @@ export async function applyOffers(
 ): Promise<OfferResult> {
   const plain = (): OfferResult => {
     const subtotal = round2(lines.reduce((s, l) => s + l.price_per_item * l.quantity, 0));
-    return { lines, subtotal, savings: 0, applied: [] };
+    return { lines, subtotal, savings: 0, applied: [], couponBlockedBy: [] };
   };
   if (lines.length === 0) return plain();
 
@@ -76,6 +85,7 @@ export async function applyOffers(
     subtotal?: number;
     savings?: number;
     applied?: AppliedOffer[];
+    coupon_blocked_by?: unknown;
   } | null;
   if (!res || !Array.isArray(res.lines)) throw new OffersError('apply_offers returned no lines');
 
@@ -106,5 +116,14 @@ export async function applyOffers(
 
   const subtotal = round2(out.reduce((s, l) => s + l.price_per_item * l.quantity, 0));
   const before = lines.reduce((s, l) => s + l.price_per_item * l.quantity, 0);
-  return { lines: out, subtotal, savings: round2(before - subtotal), applied: Array.isArray(res.applied) ? res.applied : [] };
+  const couponBlockedBy = Array.isArray(res.coupon_blocked_by)
+    ? (res.coupon_blocked_by as unknown[]).filter((n): n is string => typeof n === 'string' && n.length > 0)
+    : [];
+  return {
+    lines: out,
+    subtotal,
+    savings: round2(before - subtotal),
+    applied: Array.isArray(res.applied) ? res.applied : [],
+    couponBlockedBy,
+  };
 }

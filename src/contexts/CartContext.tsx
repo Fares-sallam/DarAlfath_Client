@@ -28,14 +28,16 @@ export interface CartItem {
 interface CartContextValue {
   items: CartItem[];
   count: number;
-  /** What the customer pays for the books: the cart's prices less the free copies of a «buy N get M free» offer. */
+  /** What the customer pays for the books: the cart's prices less what a «buy N get M» offer takes off. */
   subtotal: number;
-  /** The same books before the free copies come off (equal to `subtotal` when no offer applies). */
+  /** The same books before the offers' free and discounted copies come off (equal to `subtotal` when no offer applies). */
   listSubtotal: number;
-  /** What the offers take off (the free copies). */
+  /** What the offers take off (the free and discounted copies). */
   offerSavings: number;
-  /** Free copies per edition (variant id), from the offers that apply to this cart. */
-  freeUnits: Record<string, number>;
+  /** The copies an offer made free or cheaper, per edition (variant id): how many, and the percentage off. */
+  offerUnits: Record<string, { qty: number; percent: number }[]>;
+  /** Names of the offers in this cart that do not allow a coupon code with them (empty: a coupon may be used). */
+  couponBlockedBy: string[];
   /** The offers that did something for this cart, by name. */
   appliedOffers: { name: string; savings: number }[];
   shipping: number;
@@ -141,7 +143,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const [unavailableRemoved, setUnavailableRemoved] = useState<string[]>([]);
 
-  // The free copies of a «buy N get M free» offer, worked out by the database (the same function the order functions call), so
+  // The free or discounted copies of a «buy N get M» offer, worked out by the database (the same function the order functions call), so
   // the totals shown here are the totals charged. A failed or missing answer simply means no offers; the server prices the order.
   const [cartOffers, setCartOffers] = useState<CartOffers>(NO_CART_OFFERS);
   const offerKey = useMemo(
@@ -341,7 +343,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       subtotal,
       listSubtotal,
       offerSavings,
-      freeUnits: cartOffers.freeUnits,
+      offerUnits: cartOffers.offerUnits,
+      couponBlockedBy: cartOffers.couponBlockedBy,
       appliedOffers: cartOffers.applied,
       shipping,
       total,

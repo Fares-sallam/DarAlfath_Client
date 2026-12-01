@@ -39,8 +39,8 @@ const COUNTS = [
 ];
 
 const offerRow = (id: string, over: Record<string, unknown> = {}) => ({
-  id, name: id, kind: 'percent', value: 20, buy_qty: null, get_qty: null, same_product_only: false, include_digital: false,
-  channel: 'all', country_id: null, starts_at: iso(-1), ends_at: iso(10), is_active: true, created_at: '2026-11-30T00:00:00Z',
+  id, name: id, kind: 'percent', value: 20, buy_qty: null, get_qty: null, get_discount: null, same_product_only: true, include_digital: false,
+  allow_coupon: true, channel: 'all', country_id: null, starts_at: iso(-1), ends_at: iso(10), is_active: true, created_at: '2026-11-30T00:00:00Z',
   discount_offer_targets: [{ product_id: 'b1', node_id: null }, { product_id: null, node_id: 's1' }], ...over,
 });
 
@@ -118,7 +118,7 @@ test('القائمة: كل عرض بحالته من مدته، والعدّاد�
     offerRow('قادم', { starts_at: iso(5), ends_at: iso(9), kind: 'amount', value: 10 }),
     offerRow('منتهي', { starts_at: iso(-9), ends_at: iso(-2) }),
     offerRow('موقوف', { is_active: false }),
-    offerRow('اشتري', { kind: 'buy_get', value: null, buy_qty: 2, get_qty: 1, same_product_only: true, ends_at: null, channel: 'web', discount_offer_targets: [{ product_id: null, node_id: 's1' }] }),
+    offerRow('اشتري', { kind: 'buy_get', value: null, buy_qty: 2, get_qty: 1, get_discount: 100, same_product_only: true, ends_at: null, channel: 'web', allow_coupon: false, discount_offer_targets: [{ product_id: null, node_id: 's1' }] }),
   ]);
   await page.goto('/coupons?tab=offers');
   const card = (name: string) => page.getByTestId('offer-card').filter({ has: page.getByTestId('offer-name').getByText(name, { exact: true }) });
@@ -135,6 +135,9 @@ test('القائمة: كل عرض بحالته من مدته، والعدّاد�
   await expect(card('اشتري').getByTestId('offer-headline')).toContainText('على نفس الكتاب');
   await expect(card('اشتري').getByTestId('offer-channel')).toHaveText('الموقع فقط');
   await expect(card('اشتري').getByTestId('offer-period')).toContainText('بدون نهاية');
+  // the coupon choice shows on every card
+  await expect(card('اشتري').getByTestId('offer-no-coupon')).toHaveText('بدون كوبون');
+  await expect(card('جاري').getByTestId('offer-coupon-allowed')).toHaveText('يسمح بالكوبون');
 
   await expect(page.getByTestId('offers-card-running')).toContainText('2'); // «جاري» and «اشتري» (no end)
   await expect(page.getByTestId('offers-card-ended')).toContainText('1');
@@ -217,7 +220,7 @@ test('خصم بمبلغ على كتب بعينها: البحث والإضافة 
   expect(saved(rpcs)[0].body.p_data).toMatchObject({ kind: 'amount', value: 10 });
 });
 
-test('اشتري واحصل مجانًا: الحقول، المثال بالأرقام، ونفس الكتاب فقط', async ({ page }) => {
+test('اشتري واحصل: العدد من عندك، والنسخة التالية مجانًا أو بخصم، على نفس الكتاب، والمثال بالأرقام', async ({ page }) => {
   const { rpcs } = await setUp(page, []);
   await page.goto('/coupons?tab=offers');
   await page.getByTestId('offers-add').click();
@@ -226,23 +229,90 @@ test('اشتري واحصل مجانًا: الحقول، المثال بالأر
   await page.getByTestId('offer-field-name').fill('اشتري 2 وخد التالت');
   await page.getByTestId('offer-node-row').filter({ hasText: 'سلسلة اللغة العربية' }).click();
 
+  // the defaults: buy 2, get 1, free, on the same book
+  await expect(page.getByTestId('offer-field-buy')).toHaveValue('2');
+  await expect(page.getByTestId('offer-field-get')).toHaveValue('1');
+  await expect(page.getByTestId('offer-field-discount')).toHaveValue('100');
+  await expect(page.getByRole('checkbox', { name: 'على نفس الكتاب فقط' })).toBeChecked();
   await expect(page.getByTestId('offer-preview-count')).toContainText('اشتري 2 وخذ 1 مجانًا');
   // 3 copies of the cheapest covered book (30) cost 60 instead of 90
-  await expect(page.getByTestId('offer-preview-example')).toContainText('3 نسخ');
+  await expect(page.getByTestId('offer-preview-example')).toContainText('3 نسخ من نفس الكتاب');
   await expect(page.getByTestId('offer-preview-example')).toContainText('60 ج.م بدل 90 ج.م');
   await expect(page.getByTestId('offer-preview-badge')).toHaveCount(0);
 
-  await page.getByTestId('offer-field-buy').fill('3');
-  await page.getByTestId('offer-field-get').fill('2');
-  await expect(page.getByTestId('offer-preview-example')).toContainText('5 نسخ');
+  // any number: buy 5, the sixth at half price (5 x 30 + 15 = 165 instead of 180)
+  await page.getByTestId('offer-field-buy').fill('5');
+  await page.getByTestId('offer-discount-preset-50').click();
+  await expect(page.getByTestId('offer-field-discount')).toHaveValue('50');
+  await expect(page.getByTestId('offer-preview-count')).toContainText('اشتري 5 وخذ 1 بخصم 50٪');
+  await expect(page.getByTestId('offer-preview-example')).toContainText('6 نسخ');
+  await expect(page.getByTestId('offer-preview-example')).toContainText('165 ج.م بدل 180 ج.م');
+
+  // buy 2, the third at 20% off (30 + 30 + 24 = 84)
   await page.getByTestId('offer-field-buy').fill('2');
-  await page.getByTestId('offer-field-get').fill('1');
-  await page.locator('label[title="على نفس الكتاب فقط"]').click();
+  await page.getByTestId('offer-field-discount').fill('20');
+  await expect(page.getByTestId('offer-preview-count')).toContainText('اشتري 2 وخذ 1 بخصم 20٪');
+  await expect(page.getByTestId('offer-preview-example')).toContainText('84 ج.م بدل 90 ج.م');
 
   await page.getByTestId('offer-save').click();
   await expect.poll(() => saved(rpcs).length).toBe(1);
-  expect(saved(rpcs)[0].body.p_data).toMatchObject({ kind: 'buy_get', value: null, buy_qty: 2, get_qty: 1, same_product_only: true });
+  expect(saved(rpcs)[0].body.p_data).toMatchObject({
+    kind: 'buy_get', value: null, buy_qty: 2, get_qty: 1, get_discount: 20, same_product_only: true, allow_coupon: true,
+  });
   expect(saved(rpcs)[0].body.p_node_ids).toEqual(['s1']);
+});
+
+test('اشتري واحصل: خلط كتب مختلفة اختياري، والنسبة لازم تكون بين 1 و100', async ({ page }) => {
+  const { rpcs } = await setUp(page, []);
+  await page.goto('/coupons?tab=offers');
+  await page.getByTestId('offers-add').click();
+  await page.getByTestId('offer-kind-buy_get').click();
+  await page.getByTestId('offer-field-name').fill('خلط');
+  await page.getByTestId('offer-node-row').filter({ hasText: 'سلسلة اللغة العربية' }).click();
+
+  await page.getByTestId('offer-field-discount').fill('120');
+  await page.getByTestId('offer-save').click();
+  await expect(page.getByTestId('offer-problem')).toContainText('بين 1 و100');
+  expect(saved(rpcs)).toHaveLength(0);
+  await page.getByTestId('offer-field-discount').fill('0');
+  await page.getByTestId('offer-save').click();
+  await expect(page.getByTestId('offer-problem')).toContainText('بين 1 و100');
+  await page.getByTestId('offer-field-buy').fill('51');
+  await page.getByTestId('offer-field-discount').fill('100');
+  await page.getByTestId('offer-save').click();
+  await expect(page.getByTestId('offer-problem')).toContainText('1 إلى 50');
+  expect(saved(rpcs)).toHaveLength(0);
+
+  await page.getByTestId('offer-field-buy').fill('50');
+  await page.locator('label[title="على نفس الكتاب فقط"]').click();
+  await expect(page.getByRole('checkbox', { name: 'على نفس الكتاب فقط' })).not.toBeChecked();
+  await page.getByTestId('offer-save').click();
+  await expect.poll(() => saved(rpcs).length).toBe(1);
+  expect(saved(rpcs)[0].body.p_data).toMatchObject({ buy_qty: 50, get_discount: 100, same_product_only: false });
+});
+
+test('الكوبون مع العرض: مسموح افتراضيًا، وبيتقفل بمفتاح، والاختيار بيتحفظ وبيظهر على الكارت', async ({ page }) => {
+  const { rpcs } = await setUp(page, [offerRow('قديم', { allow_coupon: false })]);
+  await page.goto('/coupons?tab=offers');
+  await page.getByTestId('offers-add').click();
+  await page.getByTestId('offer-field-name').fill('بدون كوبون');
+  await page.getByTestId('offer-field-value').fill('15');
+  await page.getByTestId('offer-book-result').first().click();
+
+  const choice = page.getByTestId('offer-coupon-choice');
+  await expect(choice.getByRole('checkbox', { name: 'يسمح باستخدام كوبون مع العرض' })).toBeChecked();
+  await expect(page.getByTestId('offer-coupon-hint')).toContainText('يقدر يكتب كود كوبون');
+  await choice.locator('label[title="يسمح باستخدام كوبون مع العرض"]').click();
+  await expect(choice.getByRole('checkbox', { name: 'يسمح باستخدام كوبون مع العرض' })).not.toBeChecked();
+  await expect(page.getByTestId('offer-coupon-hint')).toContainText('هتظهر له رسالة فيها اسم العرض');
+
+  await page.getByTestId('offer-save').click();
+  await expect.poll(() => saved(rpcs).length).toBe(1);
+  expect(saved(rpcs)[0].body.p_data.allow_coupon).toBe(false);
+
+  // an existing offer opens with its own choice, and a copy keeps it
+  await page.getByTestId('offer-card').filter({ hasText: 'قديم' }).getByTestId('offer-edit').click();
+  await expect(page.getByTestId('offer-coupon-choice').getByRole('checkbox')).not.toBeChecked();
 });
 
 test('التحقق: بدون اسم أو قيمة أو شيء يشمله العرض ما يتحفظش، وكل مشكلة بتتقال', async ({ page }) => {
@@ -287,6 +357,7 @@ test('التعديل والتشغيل والإيقاف والحذف', async ({ p
   expect(saved(rpcs)[0].body.p_data.value).toBe(25);
   expect(saved(rpcs)[0].body.p_product_ids).toEqual(['b1']);
   expect(saved(rpcs)[0].body.p_node_ids).toEqual(['s1']);
+  expect(saved(rpcs)[0].body.p_data.allow_coupon).toBe(true);
 
   // a copy starts paused and without an id
   await first.getByTestId('offer-copy').click();
