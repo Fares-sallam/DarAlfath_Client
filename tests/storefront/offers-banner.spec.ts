@@ -518,3 +518,53 @@ test('المعاينة بعروض تجريبية شغّالة بكل الأشك�
     await p.close();
   }
 });
+
+// ── a shape of its own for phones ─────────────────────────────────────────────────────────────────────────────────────────
+
+test('شكل مختلف للموبايل: سلايدر كبير على الكمبيوتر وشريط صغير متحرك على الموبايل، وبيتبدّل مع عرض الشاشة', async ({ page }) => {
+  await stub(page, [layoutRow('departments', 'departments', 0), bannerRow({ layout: 'slider', size: 'lg', speed: 'off', mobile: { layout: 'ticker', size: 'sm', speed: 'normal' } })], THREE);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await expect(banner(page)).toBeVisible({ timeout: 20_000 });
+  await expect(banner(page)).toHaveAttribute('data-layout', 'slider');
+  await expect(banner(page)).toHaveAttribute('data-size', 'lg');
+  await expect(page.getByTestId('offers-slider')).toBeVisible();
+  await expect(page.getByTestId('offers-ticker')).toHaveCount(0);
+
+  // the same page on a phone: the phone's own shape (and size), no reload
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(banner(page)).toHaveAttribute('data-layout', 'ticker');
+  await expect(banner(page)).toHaveAttribute('data-size', 'sm');
+  await expect(page.getByTestId('offers-ticker')).toBeVisible();
+  await expect(page.getByTestId('offers-slider')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  // and back
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(banner(page)).toHaveAttribute('data-layout', 'slider');
+});
+
+test('من غير شكل للموبايل: نفس الشكل على الموبايل والكمبيوتر', async ({ page }) => {
+  await stub(page, [layoutRow('departments', 'departments', 0), bannerRow({ layout: 'bar', size: 'sm', speed: 'off' })], THREE);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await expect(banner(page)).toHaveAttribute('data-layout', 'bar', { timeout: 20_000 });
+    await expect(banner(page)).toHaveAttribute('data-size', 'sm');
+  }
+});
+
+test('شكل الموبايل مع «الجهاز»: بانر للموبايل بس بشكل الموبايل، وبانر للكمبيوتر بس بشكله', async ({ page }) => {
+  await stub(page, [
+    layoutRow('departments', 'departments', 0),
+    layoutRow('block:big', 'offers-banner', 1, { devices: 'desktop', config: { banner: { layout: 'slider', speed: 'off' } } }),
+    layoutRow('block:slim', 'offers-banner', 2, { devices: 'mobile', config: { banner: { layout: 'ticker', size: 'sm' } } }),
+  ], THREE);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await expect(banner(page)).toHaveCount(1, { timeout: 20_000 });
+  await expect(banner(page)).toHaveAttribute('data-layout', 'slider');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(banner(page)).toHaveCount(1);
+  await expect(banner(page)).toHaveAttribute('data-layout', 'ticker');
+});

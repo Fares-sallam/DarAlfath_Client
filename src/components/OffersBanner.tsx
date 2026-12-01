@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Clock, Gift, Percent, Tag } from 'lucide-rea
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
 import {
-  BANNER_DEFAULT_BUTTON, BANNER_DWELL_SECONDS, BANNER_TICKER_PX_PER_SECOND, OFFERS_PAGE, type BannerSpeed, type OffersBannerSettings,
+  BANNER_DEFAULT_BUTTON, BANNER_DWELL_SECONDS, BANNER_TICKER_PX_PER_SECOND, OFFERS_PAGE, bannerLookOn, type BannerSpeed, type OffersBannerSettings,
 } from '@/lib/homeBlocks';
 import { countdown, offerAnchor, offerLine, type OfferCard } from '@/lib/offerBoard';
 
@@ -27,9 +27,13 @@ const coverOf = (b: OfferCard['books'][number]) => b.cover_url || b.main_image_u
  * The strip of live offers on the home page, in the shape the owner chose in the dashboard: cards side by side, one big offer at a
  * time (the next slides in by itself), a slim bar that moves sideways, or a slim bar that changes one offer for the next.
  */
-export default function OffersBanner({ title, subtitle, cards, settings, sample = false }: Props) {
+export default function OffersBanner({ title, subtitle, cards, settings: chosen, sample = false }: Props) {
   // the countdown moves on a page left open
   const now = useNow(20_000);
+  // a phone (the same width the rest of the home page calls one) follows the owner's phone shape when there is one
+  const onPhone = useMediaQuery('(max-width: 760px)');
+  const look = bannerLookOn(chosen, onPhone);
+  const settings = { ...chosen, ...look };
   const Layout = { cards: Cards, slider: Slider, ticker: Ticker, bar: Bar }[settings.layout];
   return (
     <div

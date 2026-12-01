@@ -214,3 +214,50 @@ test('الرفض: بانر بعروض مختارة من غير ما تختار �
   await expect(page.getByTestId('shelf-problem')).toBeVisible();
   expect(writes).toHaveLength(0);
 });
+
+test('شكل الموبايل: اختيار «شكل مختلف على الموبايل» بيفتح شكل وحجم وسرعة للموبايل، وبيتحفظ في config.banner.mobile', async ({ page }) => {
+  const { writes } = await setUp(page);
+  await page.getByTestId('add-offers-banner').click();
+  await expect(page.getByTestId('banner-phone-toggle')).not.toBeChecked();
+  await expect(page.getByTestId('banner-phone-layout')).toHaveCount(0);
+  await page.getByTestId('banner-layout').locator('[data-value="slider"]').click();
+  await page.getByTestId('banner-size').locator('[data-value="lg"]').click();
+
+  await page.getByTestId('banner-phone-toggle').check();
+  await expect(page.getByTestId('banner-phone-layout')).toBeVisible();
+  // it starts as a small ticker, the usual choice for a phone
+  await expect(pressed(page, 'banner-phone-layout')).toHaveAttribute('data-value', 'ticker');
+  await expect(pressed(page, 'banner-phone-size')).toHaveAttribute('data-value', 'sm');
+  await page.getByTestId('banner-phone-layout').locator('[data-value="bar"]').click();
+  await page.getByTestId('banner-phone-speed').locator('[data-value="slow"]').click();
+  // the computer's own choices are untouched by the phone's
+  await expect(pressed(page, 'banner-layout')).toHaveAttribute('data-value', 'slider');
+  await expect(pressed(page, 'banner-size')).toHaveAttribute('data-value', 'lg');
+  await page.getByTestId('shelf-save').click();
+
+  await expect.poll(() => writes.length).toBe(1);
+  const banner = (bannerOf(lastPost(writes)).config as any).banner;
+  expect(banner).toMatchObject({ layout: 'slider', size: 'lg', mobile: { layout: 'bar', size: 'sm', speed: 'slow' } });
+
+  // switching it off drops it
+  await page.getByTestId('block-row').filter({ hasText: 'بانر العروض' }).getByRole('button', { name: /^تعديل/ }).click();
+  await expect(pressed(page, 'banner-phone-layout')).toHaveAttribute('data-value', 'bar');
+  await page.getByTestId('banner-phone-toggle').uncheck();
+  await page.getByTestId('shelf-save').click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect((bannerOf(lastPost(writes)).config as any).banner).not.toHaveProperty('mobile');
+});
+
+test('شكل الموبايل: لو «الجهاز» موبايل بس أو كمبيوتر بس، مفيش اختيار تاني وفيه شرح', async ({ page }) => {
+  await setUp(page);
+  await page.getByTestId('add-offers-banner').click();
+  await expect(page.getByTestId('banner-phone-toggle')).toBeVisible();
+  await page.getByTestId('block-devices').selectOption('mobile');
+  await expect(page.getByTestId('banner-phone-toggle')).toHaveCount(0);
+  await expect(page.getByTestId('banner-device-note')).toContainText('الموبايل');
+  await page.getByTestId('block-devices').selectOption('desktop');
+  await expect(page.getByTestId('banner-device-note')).toContainText('الكمبيوتر');
+  await page.getByTestId('block-devices').selectOption('all');
+  await expect(page.getByTestId('banner-phone-toggle')).toBeVisible();
+  await expect(page.getByTestId('banner-device-note')).toHaveCount(0);
+});

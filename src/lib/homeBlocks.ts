@@ -518,6 +518,9 @@ export const BANNER_SPEEDS: Record<BannerSpeed, string> = { off: 'من غير ح
 export const BANNER_DWELL_SECONDS: Record<Exclude<BannerSpeed, 'off'>, number> = { slow: 9, normal: 6, fast: 4 };
 export const BANNER_TICKER_PX_PER_SECOND: Record<Exclude<BannerSpeed, 'off'>, number> = { slow: 30, normal: 55, fast: 90 };
 
+/** The three things that make up how the banner looks. */
+export interface BannerLook { layout: BannerLayout; size: BannerSize; speed: BannerSpeed }
+
 export interface OffersBannerSettings {
   source: BannerSource;
   /** the offers picked when `source` is 'picked', in the order they show (ids from discount_offers) */
@@ -534,11 +537,13 @@ export interface OffersBannerSettings {
   layout: BannerLayout;
   size: BannerSize;
   speed: BannerSpeed;
+  /** a different shape, size and speed for phones (the website's narrow screens); null = the same as on a computer */
+  phone: BannerLook | null;
 }
 
 export const DEFAULT_OFFERS_BANNER: OffersBannerSettings = {
   source: 'all', offerIds: [], countdown: true, booksCount: true, showAllLink: true, buttonLabel: null, tone: 'brand',
-  layout: 'cards', size: 'md', speed: 'normal',
+  layout: 'cards', size: 'md', speed: 'normal', phone: null,
 };
 export const OFFERS_BANNER_DEFAULT_TITLE = 'عروض شغّالة دلوقتي';
 export const OFFERS_BANNER_DEFAULT_SUBTITLE = 'خصومات لفترة محدودة، لحقها قبل ما تخلص';
@@ -565,6 +570,18 @@ export function bannerOfferIds(raw: unknown): string[] {
   return out;
 }
 
+const readLayout = (v: unknown, fallback: BannerLayout): BannerLayout => (v === 'cards' || v === 'slider' || v === 'ticker' || v === 'bar' ? v : fallback);
+const readSize = (v: unknown, fallback: BannerSize): BannerSize => (v === 'sm' || v === 'md' || v === 'lg' ? v : fallback);
+const readSpeed = (v: unknown, fallback: BannerSpeed): BannerSpeed => (v === 'off' || v === 'slow' || v === 'normal' || v === 'fast' ? v : fallback);
+const readLook = (raw: Record<string, unknown>, fallback: BannerLook): BannerLook => ({
+  layout: readLayout(raw.layout, fallback.layout), size: readSize(raw.size, fallback.size), speed: readSpeed(raw.speed, fallback.speed),
+});
+
+/** How the banner looks on a phone or a computer: the phone's own choice when the owner made one, else the one look. */
+export function bannerLookOn(b: Pick<OffersBannerSettings, 'layout' | 'size' | 'speed' | 'phone'>, onPhone: boolean): BannerLook {
+  return onPhone && b.phone ? b.phone : { layout: b.layout, size: b.size, speed: b.speed };
+}
+
 /** The banner settings a row carries (anything unreadable counts as the standard ones). */
 export function offersBannerOf(config: Record<string, unknown> | null | undefined): OffersBannerSettings {
   const raw = isPlain(config?.banner) ? (config!.banner as Record<string, unknown>) : {};
@@ -578,9 +595,10 @@ export function offersBannerOf(config: Record<string, unknown> | null | undefine
     showAllLink: typeof raw.show_all_link === 'boolean' ? raw.show_all_link : d.showAllLink,
     buttonLabel: button ? button.slice(0, MAX_BANNER_BUTTON) : null,
     tone: raw.tone === 'light' || raw.tone === 'dark' ? raw.tone : 'brand',
-    layout: raw.layout === 'slider' || raw.layout === 'ticker' || raw.layout === 'bar' ? raw.layout : d.layout,
-    size: raw.size === 'sm' || raw.size === 'lg' ? raw.size : d.size,
-    speed: raw.speed === 'off' || raw.speed === 'slow' || raw.speed === 'fast' ? raw.speed : d.speed,
+    layout: readLayout(raw.layout, d.layout),
+    size: readSize(raw.size, d.size),
+    speed: readSpeed(raw.speed, d.speed),
+    phone: isPlain(raw.mobile) ? readLook(raw.mobile as Record<string, unknown>, d) : null,
   };
 }
 
@@ -591,6 +609,7 @@ export function offersBannerConfig(b: OffersBannerSettings): Record<string, unkn
     layout: b.layout, size: b.size, speed: b.speed,
   };
   if (b.source === 'picked') out.offer_ids = bannerOfferIds(b.offerIds);
+  if (b.phone) out.mobile = { layout: b.phone.layout, size: b.phone.size, speed: b.phone.speed };
   const button = b.buttonLabel?.trim();
   if (button) out.button_label = button.slice(0, MAX_BANNER_BUTTON);
   return { banner: out };
@@ -640,7 +659,7 @@ export interface BlockLook {
   layout: ShelfLayout;
   /** the band behind the block */
   background: BlockBackground;
-  /** whether the ornament divider is drawn above the block (the website only) */
+  /** whether the ornament divider is drawn above the block (the website and the app) */
   divider: DividerMode;
   /** the words of the shelf's link (null = the standard «عرض الكل») */
   linkLabel: string | null;
@@ -694,7 +713,7 @@ export type LookField = 'layout' | 'background' | 'divider' | 'link' | 'linkText
 /**
  * Which parts of the look a block can have. The series strip keeps its own tight place; a shelf has everything; a block that
  * is not a shelf has a band and a divider; a promo strip has its own colours; the automatic category shelves share their
- * link's words but each opens its own category. The app draws no dividers.
+ * link's words but each opens its own category. The app draws the same dividers as the website.
  */
 export function lookFieldsFor(block: Pick<HomeBlock, 'std' | 'kind'>, channel: HomeChannel): LookField[] {
   let fields: LookField[];
@@ -705,7 +724,7 @@ export function lookFieldsFor(block: Pick<HomeBlock, 'std' | 'kind'>, channel: H
     fields = ['layout', 'background', 'divider', 'link'];
   } else if (block.kind === OFFERS_BANNER_KIND) fields = ['background', 'divider'];
   else fields = ['divider'];
-  return channel === 'app' ? fields.filter((f) => f !== 'divider') : fields;
+  return fields;
 }
 
 /** The look with everything the block has no use for put back to the standard (so a stale value never lingers). */
