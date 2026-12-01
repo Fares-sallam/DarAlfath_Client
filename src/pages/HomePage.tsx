@@ -9,6 +9,7 @@ import HomePromoBlock from '@/components/HomePromoBlock';
 import StoreDepartments from '@/components/StoreDepartments';
 import PageCursorLight from '@/components/PageCursorLight';
 import LibraryTile from '@/components/LibraryTile';
+import OffersBanner from '@/components/OffersBanner';
 import { OrnamentDivider } from '@/components/Ornament';
 import { useReveal } from '@/hooks/useReveal';
 import { useAppearance } from '@/hooks/useAppearance';
@@ -28,6 +29,8 @@ import { useHomeLayoutRows, useHomeShelfSections, useWebTree } from '@/hooks/use
 import { useCountry } from '@/contexts/CountryContext';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
+import { useOfferGroups } from '@/hooks/useOffers';
+import { pickBannerOffers, sampleCards, withBooks } from '@/lib/offerBoard';
 import { DEFAULT_LOOK, blockStatus, blockText, hasHomeLayout, lookOf, resolveHomeBlocks, type BlockLook, type HomeBlockKey, type LiveContext } from '@/lib/homeBlocks';
 import { isPreviewMode, startPreviewBridge, usePreview } from '@/lib/homePreview';
 import { webHrefForAppLink } from '@/lib/homeLink';
@@ -93,6 +96,13 @@ export default function HomePage() {
     () => buildCustomBlocks(blocks, tree.nodes, tree.links, tree.products, digitalIds),
     [blocks, tree.nodes, tree.links, tree.products, digitalIds],
   );
+  // the offers that are on (for the offers banner): each with the books of it this visitor can see
+  const offerGroups = useOfferGroups();
+  const offerCards = useMemo(() => {
+    const byProduct = new Map<string, (typeof tree.products)[number]>();
+    for (const product of tree.products) if (!byProduct.has(product.product_id)) byProduct.set(product.product_id, product);
+    return withBooks(offerGroups, byProduct);
+  }, [offerGroups, tree.products]);
   const textOf = (key: HomeSectionKey) => blockText(layoutOn ? blocks.find((b) => b.std === key) : undefined, key);
   const { data: newArrivals = [] } = useNewArrivals(textOf('new-arrivals').limit ?? 12);
   const { data: discounted = [] } = useDiscountedProducts();
@@ -235,6 +245,18 @@ export default function HomePage() {
               return [entry(block.key, 'custom', (
                 <Reveal key={block.key} data-testid="custom-library-tile" blockKey={block.key}>
                   <LibraryTile title={view.title} subtitle={view.subtitle} href={view.href} tile={view.tile} />
+                </Reveal>
+              ), look)];
+            }
+            if (view.type === 'offers-banner') {
+              // nothing live (or nothing the visitor can see): no strip and no divider; only the dashboard's preview shows made-up offers instead
+              let cards = pickBannerOffers(offerCards, view.settings, view.limit, now);
+              const sample = cards.length === 0 && isPreviewMode();
+              if (sample) cards = sampleCards(now, tree.products);
+              if (cards.length === 0) return [];
+              return [entry(block.key, 'custom', (
+                <Reveal key={block.key} data-testid="custom-offers-banner" blockKey={block.key}>
+                  <OffersBanner title={view.title} subtitle={view.subtitle} cards={cards} settings={view.settings} sample={sample} />
                 </Reveal>
               ), look)];
             }

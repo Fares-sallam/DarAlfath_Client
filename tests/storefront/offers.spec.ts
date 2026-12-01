@@ -28,8 +28,8 @@ async function withOffers(page: Page, offer: Record<string, unknown> | null | 'm
     if (route.request().method() !== 'GET') return route.fallback();
     if (offer === 'missing') return json(route, { code: 'PGRST205', message: 'Could not find the table' }, 404);
     if (!offer) return json(route, []);
-    // the catalog answers a moment before the page asks for the offers; give it a beat
-    await page.waitForTimeout(150);
+    // the home page now asks for the offers as it opens, in step with the catalog: wait until the catalog has answered (up to 10 s)
+    for (let i = 0; i < 100 && seen.size === 0; i++) await page.waitForTimeout(100);
     return json(route, [...seen].map((product_id) => ({
       offer_id: 'o-bogo', name: 'اشتري 2 وخد التالت', kind: 'buy_get', value: null, buy_qty: 2, get_qty: 1, get_discount: 100,
       same_product_only: true, include_digital: false, allow_coupon: true, channel: 'all', country_id: null, ends_at: null, product_id, ...offer,

@@ -9,13 +9,15 @@ import { HOME_SECTION_KEYS, type HomeSectionKey } from '@/lib/appearance';
 import { SHELF_KIND } from '@/lib/homeShelves';
 
 export type HomeChannel = 'web' | 'app';
-/** A standard block: the website's seven, and the app's «المكتبة الإلكترونية» card. */
-export type HomeBlockKey = HomeSectionKey | 'ebook-library';
+/** A standard block: the website's seven, and two of the app's: the «المكتبة الإلكترونية» card and the «جميع الكتب» grid. */
+export type HomeBlockKey = HomeSectionKey | 'ebook-library' | 'all-books';
 
 /** The standard blocks of each channel, in the order the page had before this was adjustable. */
 export const BLOCK_KEYS: Record<HomeChannel, HomeBlockKey[]> = {
   web: HOME_SECTION_KEYS,
-  app: ['departments', 'best-sellers', 'new-arrivals', 'offers', 'ebook-library', 'categories', 'intro-videos', 'features'],
+  // «all-books» (the whole catalogue as a grid, always the last thing on the app's screen) is only switched on or off, dated and
+  // titled here: its place in the list changes nothing, the app always draws it last.
+  app: ['departments', 'best-sellers', 'new-arrivals', 'offers', 'ebook-library', 'categories', 'intro-videos', 'features', 'all-books'],
 };
 
 export const PAGE_STRIP_KIND = 'page-strip';
@@ -25,8 +27,10 @@ export const FILTER_SHELF_KIND = 'filter-shelf';
 export const PROMO_KIND = 'promo';
 /** A tile for the e-book library (website only): words, an icon and colours chosen in the dashboard; it opens every e-book. */
 export const LIBRARY_TILE_KIND = 'library-tile';
-export const CUSTOM_KINDS: readonly string[] = [BOOK_SHELF_KIND, FILTER_SHELF_KIND, PROMO_KIND, LIBRARY_TILE_KIND];
-export type BlockKind = 'standard' | typeof SHELF_KIND | typeof BOOK_SHELF_KIND | typeof FILTER_SHELF_KIND | typeof PROMO_KIND | typeof LIBRARY_TILE_KIND;
+/** A banner of the offers that are on now (website only): which offers, how many, with a countdown and a button, set in the dashboard. */
+export const OFFERS_BANNER_KIND = 'offers-banner';
+export const CUSTOM_KINDS: readonly string[] = [BOOK_SHELF_KIND, FILTER_SHELF_KIND, PROMO_KIND, LIBRARY_TILE_KIND, OFFERS_BANNER_KIND];
+export type BlockKind = 'standard' | typeof SHELF_KIND | typeof BOOK_SHELF_KIND | typeof FILTER_SHELF_KIND | typeof PROMO_KIND | typeof LIBRARY_TILE_KIND | typeof OFFERS_BANNER_KIND;
 /** Most books a hand-picked shelf holds (the database guard says the same). */
 export const MAX_PICKED_BOOKS = 40;
 export const newBlockKey = (id: string) => `block:${id}`;
@@ -53,6 +57,7 @@ export const BLOCK_DEFAULTS: Record<HomeBlockKey, BlockDefaults> = {
   'ebook-library': { title: 'المكتبة الإلكترونية', subtitle: 'كتب إلكترونية تقرأها فورًا على جوالك', limit: null, editable: ['title', 'subtitle'] },
   'intro-videos': { title: 'فيديوهات تعريفية', subtitle: 'مقاطع مختارة من دار الفتح', limit: null, editable: ['title', 'subtitle'] },
   features: { title: 'مربعات المزايا', subtitle: null, limit: null, editable: [] },
+  'all-books': { title: 'جميع الكتب', subtitle: null, limit: null, editable: ['title'] },
 };
 
 /** What a standard block is called and does, for the dashboard's list. */
@@ -65,6 +70,7 @@ export const BLOCK_META: Record<HomeBlockKey, { label: string; hint: string }> =
   categories: { label: 'صفوف التصنيفات التلقائية', hint: 'صف لكل تصنيف من أول التصنيفات (بتسكت لما تختار رفوف بنفسك)' },
   'intro-videos': { label: 'فيديوهات «من الدار»', hint: 'المقاطع التعريفية' },
   features: { label: 'مربعات المزايا', hint: 'الشحن والدفع والضمان' },
+  'all-books': { label: 'جميع الكتب (آخر الصفحة)', hint: 'كل كتب المتجر في شبكة أسفل التطبيق. اقفلها لو عايز التطبيق يعرض التصنيفات والسلاسل بس. ترتيبها ثابت: دايمًا في الآخر. بتشتغل في نسخة التطبيق الأحدث بس' },
 };
 
 /** The standard text and count of a block in a channel (the app draws four automatic category shelves, the website three). */
@@ -428,10 +434,11 @@ export function tileConfig(t: TileSettings): Record<string, unknown> {
 }
 
 /** The `config` to save for a block of an owner-added kind. */
-export function configFor(kind: BlockKind, parts: { productIds?: readonly string[]; source?: FilterSource; promo?: Partial<PromoSettings>; tile?: TileSettings }): Record<string, unknown> {
+export function configFor(kind: BlockKind, parts: { productIds?: readonly string[]; source?: FilterSource; promo?: Partial<PromoSettings>; tile?: TileSettings; banner?: OffersBannerSettings }): Record<string, unknown> {
   if (kind === BOOK_SHELF_KIND) return { product_ids: bookShelfIds({ product_ids: parts.productIds ?? [] }) };
   if (kind === FILTER_SHELF_KIND) return { source: parts.source ?? 'newest' };
   if (kind === LIBRARY_TILE_KIND) return tileConfig(parts.tile ?? DEFAULT_TILE);
+  if (kind === OFFERS_BANNER_KIND) return offersBannerConfig(parts.banner ?? DEFAULT_OFFERS_BANNER);
   if (kind === PROMO_KIND) {
     const p = parts.promo ?? {};
     const out: Record<string, unknown> = { tone: p.tone ?? 'light' };
@@ -463,16 +470,102 @@ export function blockProblem(block: Pick<HomeBlock, 'kind' | 'title' | 'subtitle
     if ((block.subtitle ?? '').length > MAX_TILE_SUBTITLE) return `السطر أطول من ${MAX_TILE_SUBTITLE} حرف.`;
     if (tile.icon === 'image' && !tile.iconImageUrl) return 'ارفع صورة الأيقونة، أو اختار أيقونة جاهزة.';
   }
+  if (block.kind === OFFERS_BANNER_KIND) {
+    const banner = offersBannerOf(block.config);
+    if ((block.title ?? '').length > MAX_BANNER_TITLE) return `العنوان أطول من ${MAX_BANNER_TITLE} حرف.`;
+    if ((block.subtitle ?? '').length > MAX_BANNER_SUBTITLE) return `السطر أطول من ${MAX_BANNER_SUBTITLE} حرف.`;
+    if (banner.source === 'picked' && banner.offerIds.length === 0) return 'اختار عرض واحد على الأقل، أو خلّي البانر يعرض كل العروض الشغّالة.';
+  }
   return null;
 }
 
 /** What each owner-added kind is called in the dashboard. */
-export const CUSTOM_META: Record<typeof BOOK_SHELF_KIND | typeof FILTER_SHELF_KIND | typeof PROMO_KIND | typeof LIBRARY_TILE_KIND, { label: string; hint: string }> = {
+export const CUSTOM_META: Record<typeof BOOK_SHELF_KIND | typeof FILTER_SHELF_KIND | typeof PROMO_KIND | typeof LIBRARY_TILE_KIND | typeof OFFERS_BANNER_KIND, { label: string; hint: string }> = {
   [BOOK_SHELF_KIND]: { label: 'رف كتب مختارة', hint: 'كتب تختارها واحد واحد وترتبها زي ما تحب' },
   [FILTER_SHELF_KIND]: { label: 'رف بقاعدة', hint: 'الأحدث أو العروض أو الكتب الإلكترونية، من المتجر كله أو من تصنيف معين' },
   [PROMO_KIND]: { label: 'شريط إعلان', hint: 'عنوان ونص وصورة وزر، بين الرفوف' },
   [LIBRARY_TILE_KIND]: { label: 'مربع المكتبة الإلكترونية', hint: 'مربع أو شريط بكلام وأيقونة وألوانك، بيفتح كل الكتب الإلكترونية (الموقع بس)' },
+  [OFFERS_BANNER_KIND]: { label: 'بانر العروض', hint: 'كارت لكل عرض شغّال دلوقتي: اسمه وخصمه وكام فاضل عليه وزرار لكتبه. بيختفي لوحده لما مفيش عروض (الموقع بس)' },
 };
+
+// ─── The offers banner ───────────────────────────────────────────────────────────────────────────────────────────
+// A block with no books: one card per offer that is on now («إدارة الكوبونات والخصم»): its name, what it does, how long is left
+// and a button to its books. Which offers (all that are live, or the ones picked here), how many cards, whether the countdown
+// and the number of books show, the button's words, the colour and a link to the page of every offer are all chosen here.
+// Website only (the app has no such card yet). Saved in `config.banner`; everything unreadable falls back to the standard.
+
+export type BannerSource = 'all' | 'picked';
+export const BANNER_SOURCES: Record<BannerSource, string> = { all: 'كل العروض الشغّالة دلوقتي', picked: 'عروض اخترتها بنفسي' };
+
+export interface OffersBannerSettings {
+  source: BannerSource;
+  /** the offers picked when `source` is 'picked', in the order they show (ids from discount_offers) */
+  offerIds: string[];
+  /** the «ينتهي بعد …» line on each card */
+  countdown: boolean;
+  /** the «على N كتاب» line on each card */
+  booksCount: boolean;
+  /** a link to the page that lists every offer, under the cards */
+  showAllLink: boolean;
+  /** the words of each card's button (null = «شوف الكتب») */
+  buttonLabel: string | null;
+  tone: PromoTone;
+}
+
+export const DEFAULT_OFFERS_BANNER: OffersBannerSettings = {
+  source: 'all', offerIds: [], countdown: true, booksCount: true, showAllLink: true, buttonLabel: null, tone: 'brand',
+};
+export const OFFERS_BANNER_DEFAULT_TITLE = 'عروض شغّالة دلوقتي';
+export const OFFERS_BANNER_DEFAULT_SUBTITLE = 'خصومات لفترة محدودة، لحقها قبل ما تخلص';
+/** How many cards the banner draws when no number is chosen. */
+export const OFFERS_BANNER_DEFAULT_LIMIT = 4;
+export const MAX_BANNER_OFFERS = 12;
+export const MAX_BANNER_TITLE = 80;
+export const MAX_BANNER_SUBTITLE = 200;
+export const MAX_BANNER_BUTTON = 30;
+export const BANNER_DEFAULT_BUTTON = 'شوف الكتب';
+/** The website's page that lists every offer that is on. */
+export const OFFERS_PAGE = '/offers';
+
+/** The offers a picked banner shows, in the chosen order (only well-formed ids, no repeats, no more than the most). */
+export function bannerOfferIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const id of raw) {
+    if (typeof id !== 'string' || !UUID.test(id)) continue;
+    const lower = id.toLowerCase();
+    if (!out.includes(lower)) out.push(lower);
+    if (out.length >= MAX_BANNER_OFFERS) break;
+  }
+  return out;
+}
+
+/** The banner settings a row carries (anything unreadable counts as the standard ones). */
+export function offersBannerOf(config: Record<string, unknown> | null | undefined): OffersBannerSettings {
+  const raw = isPlain(config?.banner) ? (config!.banner as Record<string, unknown>) : {};
+  const d = DEFAULT_OFFERS_BANNER;
+  const button = text(raw.button_label);
+  return {
+    source: raw.source === 'picked' ? 'picked' : 'all',
+    offerIds: bannerOfferIds(raw.offer_ids),
+    countdown: typeof raw.countdown === 'boolean' ? raw.countdown : d.countdown,
+    booksCount: typeof raw.books_count === 'boolean' ? raw.books_count : d.booksCount,
+    showAllLink: typeof raw.show_all_link === 'boolean' ? raw.show_all_link : d.showAllLink,
+    buttonLabel: button ? button.slice(0, MAX_BANNER_BUTTON) : null,
+    tone: raw.tone === 'light' || raw.tone === 'dark' ? raw.tone : 'brand',
+  };
+}
+
+/** The `config` to save for a banner (every choice is written, so a later change of the standard never moves a saved banner). */
+export function offersBannerConfig(b: OffersBannerSettings): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    source: b.source, countdown: b.countdown, books_count: b.booksCount, show_all_link: b.showAllLink, tone: b.tone,
+  };
+  if (b.source === 'picked') out.offer_ids = bannerOfferIds(b.offerIds);
+  const button = b.buttonLabel?.trim();
+  if (button) out.button_label = button.slice(0, MAX_BANNER_BUTTON);
+  return { banner: out };
+}
 
 // ─── Copying one channel's layout to the other ────────────────────────────────────────────────────────────────────────
 
@@ -490,7 +583,7 @@ export function copyLayout(
   to: HomeChannel,
 ): { rows: HomeLayoutRow[]; remove: string[] } {
   const keep = new Set<string>(BLOCK_KEYS[to]);
-  const fromBlocks = resolveHomeBlocks(source, from).filter((b) => (b.std === null || keep.has(b.std)) && !(b.kind === LIBRARY_TILE_KIND && to === 'app'));
+  const fromBlocks = resolveHomeBlocks(source, from).filter((b) => (b.std === null || keep.has(b.std)) && !((b.kind === LIBRARY_TILE_KIND || b.kind === OFFERS_BANNER_KIND) && to === 'app'));
   const copied: HomeBlock[] = fromBlocks.map((b) => ({
     ...b,
     window: { ...b.window, countries: to === 'app' ? null : b.window.countries, devices: 'all' },
@@ -576,12 +669,13 @@ export type LookField = 'layout' | 'background' | 'divider' | 'link' | 'linkText
  */
 export function lookFieldsFor(block: Pick<HomeBlock, 'std' | 'kind'>, channel: HomeChannel): LookField[] {
   let fields: LookField[];
-  if (block.std === 'departments' || block.std === 'ebook-library') fields = [];
+  if (block.std === 'departments' || block.std === 'ebook-library' || block.std === 'all-books') fields = [];
   else if (block.std === 'categories') fields = ['layout', 'background', 'divider', 'linkText'];
   else if (block.std === 'intro-videos' || block.std === 'features') fields = ['background', 'divider'];
   else if (block.std !== null || block.kind === SHELF_KIND || block.kind === BOOK_SHELF_KIND || block.kind === FILTER_SHELF_KIND) {
     fields = ['layout', 'background', 'divider', 'link'];
-  } else fields = ['divider'];
+  } else if (block.kind === OFFERS_BANNER_KIND) fields = ['background', 'divider'];
+  else fields = ['divider'];
   return channel === 'app' ? fields.filter((f) => f !== 'divider') : fields;
 }
 

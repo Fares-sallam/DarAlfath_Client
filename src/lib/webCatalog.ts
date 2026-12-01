@@ -8,9 +8,10 @@
 import { newestFirst } from '@/lib/catalogFilters';
 import type { CatalogNode, ProductLink } from '@/lib/catalogTree';
 import {
-  BOOK_SHELF_KIND, EBOOKS_PAGE, FILTER_SHELF_KIND, FILTER_SHELF_DEFAULT_LIMIT, FILTER_SOURCES, LIBRARY_TILE_KIND, PROMO_KIND, TILE_DEFAULT_SUBTITLE, TILE_DEFAULT_TITLE,
-  bookShelfIds, filterSourceOf, promoOf, tileOf,
-  type HomeBlock, type PromoTone, type TileSettings,
+  BOOK_SHELF_KIND, EBOOKS_PAGE, FILTER_SHELF_KIND, FILTER_SHELF_DEFAULT_LIMIT, FILTER_SOURCES, LIBRARY_TILE_KIND, OFFERS_BANNER_DEFAULT_SUBTITLE,
+  OFFERS_BANNER_DEFAULT_TITLE, OFFERS_BANNER_KIND, PROMO_KIND, TILE_DEFAULT_SUBTITLE, TILE_DEFAULT_TITLE,
+  bookShelfIds, filterSourceOf, offersBannerOf, promoOf, tileOf,
+  type HomeBlock, type OffersBannerSettings, type PromoTone, type TileSettings,
 } from '@/lib/homeBlocks';
 import { webHrefForAppLink } from '@/lib/homeLink';
 import { shelvesToShow, type HomeShelf } from '@/lib/homeShelves';
@@ -162,7 +163,8 @@ export function buildHomeShelves(
 export type CustomBlockView =
   | { type: 'shelf'; key: string; kind: 'book-shelf' | 'filter-shelf'; title: string; subtitle: string; href: string | null; books: ProductItem[] }
   | { type: 'promo'; key: string; title: string | null; text: string | null; imageUrl: string | null; href: string | null; buttonLabel: string | null; tone: PromoTone }
-  | { type: 'tile'; key: string; title: string; subtitle: string; href: string; tile: TileSettings };
+  | { type: 'tile'; key: string; title: string; subtitle: string; href: string; tile: TileSettings }
+  | { type: 'offers-banner'; key: string; title: string; subtitle: string; settings: OffersBannerSettings; limit: number | null };
 
 /** Where «عرض الكل» of a rule shelf goes: the part it is taken from, else the page that lists that rule (none for e-books). */
 function ruleHref(source: ReturnType<typeof filterSourceOf>, node: CatalogNode | undefined, nodes: readonly CatalogNode[]): string | null {
@@ -222,6 +224,12 @@ export function buildCustomBlocks(
         type: 'tile', key: block.key, title: block.title ?? TILE_DEFAULT_TITLE, subtitle: block.subtitle ?? TILE_DEFAULT_SUBTITLE,
         // every e-book, unless the owner pointed it at another page the website has; a page it has no match for falls back to the e-books
         href: (tile.linkUrl ? webHrefForAppLink(tile.linkUrl, nodes) : null) ?? EBOOKS_PAGE, tile,
+      });
+    } else if (block.kind === OFFERS_BANNER_KIND) {
+      // which offers are on (and for this visitor) is only known at draw time, so this only carries the owner's settings
+      out.set(block.key, {
+        type: 'offers-banner', key: block.key, title: block.title ?? OFFERS_BANNER_DEFAULT_TITLE, subtitle: block.subtitle ?? OFFERS_BANNER_DEFAULT_SUBTITLE,
+        settings: offersBannerOf(block.config), limit: block.limit,
       });
     } else if (block.kind === PROMO_KIND) {
       const promo = promoOf(block.config);
