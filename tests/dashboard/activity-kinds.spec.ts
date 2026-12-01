@@ -115,3 +115,23 @@ for (const { path, kind, title, file, present, absent } of [
     expect(text).not.toContain(absent);
   });
 }
+
+test('سجل النشاط: الخصومات والعروض وتذكير السلة بأسمائهم العربية، مع اسم اللي عمل التغيير، وفي سجل المشرفين', async ({ page }) => {
+  await signInAsFakeOwner(page);
+  const rows = [
+    row('o1', { user_id: 'u-admin', user_email: 'staff@example.test', actor_name: 'Staff Member', actor_role: 'admin', action: 'INSERT', table_name: 'discount_offers',
+      new_data: { name: 'عروض نهاية العام', kind: 'percent', value: '15.00', is_active: false } }),
+    row('o2', { user_id: 'u-admin', user_email: 'staff@example.test', actor_name: 'Staff Member', actor_role: 'admin', action: 'UPDATE', table_name: 'discount_offers',
+      old_data: { name: 'عروض نهاية العام', is_active: false }, new_data: { name: 'عروض نهاية العام', is_active: true } }),
+    row('r1', { user_id: 'u-admin', user_email: 'staff@example.test', actor_name: 'Staff Member', actor_role: 'admin', action: 'UPDATE', table_name: 'cart_reminder_settings',
+      old_data: { enabled: false }, new_data: { enabled: true } }),
+  ];
+  await page.route('**/rest/v1/audit_logs_by_kind**', (route) => json(route, rows));
+  await page.goto('/activity');
+  await expect(page.locator('tbody tr.table-row')).toHaveCount(3, { timeout: 20_000 });
+  await expect(page.locator('tbody').getByText('الخصومات والعروض', { exact: true })).toHaveCount(2);
+  await expect(page.locator('tbody').getByText('تذكير السلة', { exact: true })).toHaveCount(1);
+  await expect(page.locator('tbody').getByText('Staff Member')).toHaveCount(3);
+  await expect(page.locator('tbody')).not.toContainText('discount_offers');
+  await expect(page.locator('tbody')).not.toContainText('cart_reminder_settings');
+});
