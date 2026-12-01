@@ -1,0 +1,50 @@
+// deno test supabase/functions/_shared/cartReminderEmail.test.ts
+import { buildReminderEmail, cleanItems, DEFAULT_TEXTS, money, SAMPLE_ITEMS, SAMPLE_SUBTOTAL } from './cartReminderEmail.ts';
+
+function assert(cond: unknown, msg: string) { if (!cond) throw new Error(msg); }
+function assertEquals(actual: unknown, expected: unknown, msg = '') {
+  const a = JSON.stringify(actual), b = JSON.stringify(expected);
+  if (a !== b) throw new Error(`${msg}\n  actual:   ${a}\n  expected: ${b}`);
+}
+const none = { subject: null, headline: null, intro: null, button_label: null };
+const base = { customerName: 'سارة', items: SAMPLE_ITEMS, subtotal: SAMPLE_SUBTOTAL, currency: 'ج.م', texts: none, siteUrl: 'https://shop.example', unsubscribeUrl: 'https://shop.example/store/unsubscribe-cart?u=1&t=2' };
+
+Deno.test('standard words when none are written; the cart, the total, the button and the unsubscribe link are there', () => {
+  const { subject, html } = buildReminderEmail(base);
+  assertEquals(subject, DEFAULT_TEXTS.subject);
+  assert(html.includes(DEFAULT_TEXTS.headline) && html.includes(DEFAULT_TEXTS.intro) && html.includes(DEFAULT_TEXTS.button_label), 'default words');
+  assert(html.includes('أهلاً سارة'), 'greets by name');
+  assert(html.includes('قواعد النحو الميسّر') && html.includes('2 × 85 ج.م'), 'lists the books');
+  assert(html.includes('290 ج.م'), 'total');
+  assert(html.includes('href="https://shop.example/store/cart"'), 'button goes to the cart');
+  assert(html.includes('unsubscribe-cart?u=1&amp;t=2'), 'unsubscribe link (escaped)');
+});
+
+Deno.test('the owner\'s words win, a blank one falls back, and the test mark is in the subject', () => {
+  const { subject, html } = buildReminderEmail({ ...base, test: true, texts: { subject: 'كتبك مستنياك', headline: 'ما تفوّتش كتبك', intro: '   ', button_label: 'اطلب' } });
+  assertEquals(subject, '[تجربة] كتبك مستنياك');
+  assert(html.includes('ما تفوّتش كتبك') && html.includes('>اطلب<'), 'own words');
+  assert(html.includes(DEFAULT_TEXTS.intro), 'blank intro falls back');
+});
+
+Deno.test('no name = no greeting; more than five books say how many more', () => {
+  const many = Array.from({ length: 8 }, (_, i) => ({ title: `كتاب ${i + 1}`, quantity: 1, price: 10, image: null }));
+  const { html } = buildReminderEmail({ ...base, customerName: '  ', items: many });
+  assert(!html.includes('أهلاً'), 'no greeting');
+  assert(html.includes('كتاب 5') && !html.includes('كتاب 6'), 'five shown');
+  assert(html.includes('و3 كتب كمان'), 'three more');
+});
+
+Deno.test('words from a customer\'s browser can never add markup', () => {
+  const items = cleanItems([{ title: '<img src=x onerror=alert(1)>', quantity: 1, price: 5, image: 'javascript:alert(1)' }]);
+  assertEquals(items[0].image, null);
+  const { html } = buildReminderEmail({ ...base, items, customerName: '<b>x</b>', texts: { ...none, headline: '<script>1</script>' } });
+  assert(!html.includes('<script>') && !html.includes('<img src=x') && !html.includes('<b>x</b>'), 'escaped');
+});
+
+Deno.test('cleanItems: junk rows go, numbers are bounded, only https pictures stay', () => {
+  const items = cleanItems([null, 5, { title: '' }, { title: 'أ', quantity: 500, price: -3, image: 'https://cdn.example/a.jpg' }, { title: 'ب', quantity: 'x', price: 'y' }]);
+  assertEquals(items, [{ title: 'أ', quantity: 99, price: 0, image: 'https://cdn.example/a.jpg' }, { title: 'ب', quantity: 1, price: 0, image: null }]);
+  assertEquals(cleanItems('nope'), []);
+  assertEquals(money(12.5, null), '12.5 ج.م');
+});

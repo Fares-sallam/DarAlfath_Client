@@ -15,6 +15,7 @@ import PoliciesPage from '@/pages/PoliciesPage';
 import ContactPage from '@/pages/ContactPage';
 import MenuGroupPage from '@/pages/MenuGroupPage';
 import OffersPage from '@/pages/OffersPage';
+import CartReminderUnsubscribePage from '@/pages/CartReminderUnsubscribePage';
 import NotFoundPage from '@/pages/NotFoundPage';
 import PaymentResultPage from '@/pages/PaymentResultPage';
 import LinksPage from '@/pages/LinksPage';
@@ -42,6 +43,7 @@ export default function App({ mode }: { mode: 'store' | 'links' }) {
         <Route path="books" element={<BooksPage />} />
         <Route path="group/:itemId" element={<MenuGroupPage />} />
         <Route path="offers" element={<OffersPage />} />
+        <Route path="unsubscribe-cart" element={<CartReminderUnsubscribePage />} />
         <Route path="categories" element={<CategoriesPage />} />
         <Route path="book/:productId" element={<BookDetailsPage />} />
         <Route path="wishlist" element={<WishlistPage />} />

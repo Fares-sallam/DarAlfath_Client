@@ -319,3 +319,44 @@
 .offers-group__note { margin: 0; font-size: 13.5px; color: var(--muted, #5b6b80); }
 .offers-group:target .offers-group__name { text-decoration: underline; text-decoration-color: #c2410c; text-underline-offset: 6px; text-decoration-thickness: 3px; }
 .offers-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+
+/* ── «سلتك مستنياك»: the strip for a visitor who comes back with books in the cart ── */
+.cart-reminder {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+  animation: cart-reminder-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.cart-reminder__icon { flex: none; color: #054180; }
+.cart-reminder__text { flex: 1; min-width: 0; margin: 0; font-size: 14.5px; line-height: 1.6; }
+.cart-reminder__text span { color: var(--muted); }
+.cart-reminder__button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: #054180;
+  color: #fff;
+  font-weight: 800;
+  font-size: 14px;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cart-reminder__button:hover { transform: translateY(-2px); }
+.cart-reminder__button:focus-visible, .cart-reminder__close:focus-visible { outline: 3px solid var(--brand-teal, #2aa3ab); outline-offset: 3px; }
+.cart-reminder__close { flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+.cart-reminder__close:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
+@keyframes cart-reminder-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@media (max-width: 760px) {
+  .cart-reminder { flex-wrap: wrap; border-radius: 18px; }
+  .cart-reminder__text { flex-basis: calc(100% - 80px); }
+  .cart-reminder__button { order: 3; flex: 1; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .cart-reminder { animation: none; } .cart-reminder__button { transition: none; } }

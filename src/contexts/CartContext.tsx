@@ -2,7 +2,9 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import type { ProductItem, ProductVariantItem } from '@/types/store';
 import { useCountry } from '@/contexts/CountryContext';
 import { useFreeShippingOffer, useStoreSettings, type FreeShippingOffer } from '@/hooks/useStorefront';
-import { supabase } from '@/lib/supabase';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { useAuth } from '@/contexts/AuthContext';
+import { savedCartKey, savedCartOf } from '@/lib/savedCart';
 import { NO_CART_OFFERS, parseCartOffers, type CartOffers } from '@/lib/offers';
 
 export interface CartItem {
@@ -175,6 +177,30 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return () => { cancelled = true; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offerKey]);
+
+  // A signed-in customer's cart is also kept on their account, so the shop can remind them once by email if they leave books in it
+  // (switched on in the dashboard; nothing is sent otherwise). The copy follows the cart a few seconds after it changes, is removed when
+  // the cart empties during the visit (an order, or clearing it), and is not touched by a visit that starts with an empty cart (that may be
+  // another device whose own cart is somewhere else). A failure is silent: the cart works the same without it.
+  const { user } = useAuth();
+  const hadItems = useRef(false);
+  const savedKey = useMemo(() => `${user?.id ?? ''}|${savedCartKey(items)}`, [user?.id, items]);
+  useEffect(() => {
+    if (items.length > 0) hadItems.current = true;
+    if (!user || !isSupabaseConfigured) return;
+    if (items.length === 0 && !hadItems.current) return;
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const row = savedCartOf(items, selectedCountry?.code ?? null);
+          if (!row) await supabase.from('saved_carts').delete().eq('user_id', user.id);
+          else await supabase.from('saved_carts').upsert({ user_id: user.id, ...row }, { onConflict: 'user_id' });
+        } catch { /* the cart does not need its saved copy */ }
+      })();
+    }, 4000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedKey]);
 
   // A tab left open keeps its cart: look at the prices again when the customer comes back to it (offers start and end).
   const [priceTick, setPriceTick] = useState(0);

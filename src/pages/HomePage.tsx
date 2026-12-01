@@ -10,6 +10,7 @@ import StoreDepartments from '@/components/StoreDepartments';
 import PageCursorLight from '@/components/PageCursorLight';
 import LibraryTile from '@/components/LibraryTile';
 import OffersBanner from '@/components/OffersBanner';
+import CartReminderBar from '@/components/CartReminderBar';
 import { OrnamentDivider } from '@/components/Ornament';
 import { useReveal } from '@/hooks/useReveal';
 import { useAppearance } from '@/hooks/useAppearance';
@@ -278,6 +279,7 @@ export default function HomePage() {
   return (
     <div className="page-sections page-sections--home">
       <PageCursorLight />
+      <CartReminderBar />
 
       {/* ── The hero: just the admin-uploaded banner, full width, nothing
              framing it. Renders nothing (and drops no space) until at least
