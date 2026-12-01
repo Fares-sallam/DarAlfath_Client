@@ -497,6 +497,27 @@ export const CUSTOM_META: Record<typeof BOOK_SHELF_KIND | typeof FILTER_SHELF_KI
 export type BannerSource = 'all' | 'picked';
 export const BANNER_SOURCES: Record<BannerSource, string> = { all: 'كل العروض الشغّالة دلوقتي', picked: 'عروض اخترتها بنفسي' };
 
+/**
+ * How the banner looks: `cards` (all the offers side by side), `slider` (one big offer at a time, the next one slides in by itself),
+ * `ticker` (a slim bar that moves sideways all the time) or `bar` (a slim bar that changes one offer for the next).
+ */
+export type BannerLayout = 'cards' | 'slider' | 'ticker' | 'bar';
+export const BANNER_LAYOUTS: Record<BannerLayout, { label: string; hint: string }> = {
+  cards: { label: 'كروت جنب بعض', hint: 'كل العروض ظاهرة مرة واحدة، كارت لكل عرض' },
+  slider: { label: 'عرض كبير واحد واحد', hint: 'عرض كبير واحد، ولما يخلص وقته بيختفي والتاني يظهر مكانه' },
+  ticker: { label: 'شريط صغير بيتحرك', hint: 'شريط رفيع العروض بتمشي فيه من جنب لجنب' },
+  bar: { label: 'شريط صغير بيتبدّل', hint: 'شريط رفيع فيه عرض واحد، والتاني بيحل مكانه' },
+};
+/** How big it is: the type, the padding and, for the slider, the height. */
+export type BannerSize = 'sm' | 'md' | 'lg';
+export const BANNER_SIZES: Record<BannerSize, string> = { sm: 'صغير', md: 'متوسط', lg: 'كبير' };
+/** How fast it moves (`off` = nothing moves by itself: the slider is changed by hand, the ticker is a row you swipe). */
+export type BannerSpeed = 'off' | 'slow' | 'normal' | 'fast';
+export const BANNER_SPEEDS: Record<BannerSpeed, string> = { off: 'من غير حركة تلقائية', slow: 'بطيئة', normal: 'متوسطة', fast: 'سريعة' };
+/** Seconds each offer stays in the slider and the bar, and pixels per second the ticker moves. */
+export const BANNER_DWELL_SECONDS: Record<Exclude<BannerSpeed, 'off'>, number> = { slow: 9, normal: 6, fast: 4 };
+export const BANNER_TICKER_PX_PER_SECOND: Record<Exclude<BannerSpeed, 'off'>, number> = { slow: 30, normal: 55, fast: 90 };
+
 export interface OffersBannerSettings {
   source: BannerSource;
   /** the offers picked when `source` is 'picked', in the order they show (ids from discount_offers) */
@@ -510,10 +531,14 @@ export interface OffersBannerSettings {
   /** the words of each card's button (null = «شوف الكتب») */
   buttonLabel: string | null;
   tone: PromoTone;
+  layout: BannerLayout;
+  size: BannerSize;
+  speed: BannerSpeed;
 }
 
 export const DEFAULT_OFFERS_BANNER: OffersBannerSettings = {
   source: 'all', offerIds: [], countdown: true, booksCount: true, showAllLink: true, buttonLabel: null, tone: 'brand',
+  layout: 'cards', size: 'md', speed: 'normal',
 };
 export const OFFERS_BANNER_DEFAULT_TITLE = 'عروض شغّالة دلوقتي';
 export const OFFERS_BANNER_DEFAULT_SUBTITLE = 'خصومات لفترة محدودة، لحقها قبل ما تخلص';
@@ -553,6 +578,9 @@ export function offersBannerOf(config: Record<string, unknown> | null | undefine
     showAllLink: typeof raw.show_all_link === 'boolean' ? raw.show_all_link : d.showAllLink,
     buttonLabel: button ? button.slice(0, MAX_BANNER_BUTTON) : null,
     tone: raw.tone === 'light' || raw.tone === 'dark' ? raw.tone : 'brand',
+    layout: raw.layout === 'slider' || raw.layout === 'ticker' || raw.layout === 'bar' ? raw.layout : d.layout,
+    size: raw.size === 'sm' || raw.size === 'lg' ? raw.size : d.size,
+    speed: raw.speed === 'off' || raw.speed === 'slow' || raw.speed === 'fast' ? raw.speed : d.speed,
   };
 }
 
@@ -560,6 +588,7 @@ export function offersBannerOf(config: Record<string, unknown> | null | undefine
 export function offersBannerConfig(b: OffersBannerSettings): Record<string, unknown> {
   const out: Record<string, unknown> = {
     source: b.source, countdown: b.countdown, books_count: b.booksCount, show_all_link: b.showAllLink, tone: b.tone,
+    layout: b.layout, size: b.size, speed: b.speed,
   };
   if (b.source === 'picked') out.offer_ids = bannerOfferIds(b.offerIds);
   const button = b.buttonLabel?.trim();

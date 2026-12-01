@@ -332,3 +332,189 @@ test('صفحة العروض: مفيش عروض = رسالة وزرار للكت�
   await expect(ended.getByTestId('offers-empty')).toBeVisible({ timeout: 20_000 });
   await expect(ended.getByTestId('offers-group')).toHaveCount(0);
 });
+
+// ── the shapes and sizes the owner picks ──────────────────────────────────────────────────────────────────────────────────
+
+// ending soonest first: o2 (20 h), o1 (60 h), then o3 (no end)
+const THREE = [
+  ...live('o1', 'خصم الشتاء', ['b1', 'b2'], { ends_at: new Date(Date.now() + 60 * 3_600_000).toISOString() }),
+  ...live('o2', 'اشتري 2 وخد التالت', ['b3'], { kind: 'buy_get', value: null, buy_qty: 2, get_qty: 1, ends_at: new Date(Date.now() + 20 * 3_600_000).toISOString() }),
+  ...live('o3', 'خصم 15 جنيه', ['b4'], { kind: 'amount', value: 15, ends_at: null }),
+];
+
+test('الشكل القديم (من غير layout) = كروت متوسطة، زي ما كان', async ({ page }) => {
+  await stub(page, [layoutRow('departments', 'departments', 0), bannerRow()], THREE);
+  await page.goto('/');
+  await expect(banner(page)).toBeVisible({ timeout: 20_000 });
+  await expect(banner(page)).toHaveAttribute('data-layout', 'cards');
+  await expect(banner(page)).toHaveAttribute('data-size', 'md');
+  await expect(cards(page)).toHaveCount(3);
+});
+
+test('السلايدر: عرض كبير واحد ظاهر، والتاني يظهر بالسهم والنقط، وبيتغيّر لوحده', async ({ page }) => {
+  await stub(page, [layoutRow('departments', 'departments', 0), bannerRow({ layout: 'slider', size: 'lg', speed: 'fast' })], THREE);
+  await page.goto('/');
+  const slider = page.getByTestId('offers-slider');
+  await expect(slider).toBeVisible({ timeout: 20_000 });
+  await expect(banner(page)).toHaveAttribute('data-layout', 'slider');
+  await expect(cards(page)).toHaveCount(0);
+  const slides = page.getByTestId('offers-slide');
+  await expect(slides).toHaveCount(3);
+  const shown = () => slides.evaluateAll((els) => els.map((el) => el.getAttribute('data-state')));
+  expect(await shown()).toEqual(['active', 'future', 'future']);
+  // only the shown slide is visible, and only its button can be reached
+  await expect(slides.nth(0)).toBeVisible();
+  await expect(slides.nth(1)).toBeHidden();
+  // by hand: the arrow, and a dot
+  await page.getByTestId('offers-slider-next').click();
+  expect(await shown()).toEqual(['past', 'active', 'future']);
+  await expect(slides.nth(1)).toBeVisible();
+  await expect(slides.nth(0)).toBeHidden();
+  await page.getByTestId('offers-slider-dot').nth(2).click();
+  expect(await shown()).toEqual(['past', 'past', 'active']);
+  await page.getByTestId('offers-slider-next').click();           // after the last it starts again
+  expect(await shown()).toEqual(['active', 'future', 'future']);
+  await page.getByTestId('offers-slider-prev').click();           // and back from the first goes to the last
+  expect(await shown()).toEqual(['past', 'past', 'active']);
+  // the shown slide's button opens its offer
+  await expect(slides.nth(2).getByTestId('offers-slide-button')).toHaveAttribute('href', /\/offers#o-o3$/);
+});
+
+test('السلايدر: بيتغيّر لوحده كل كام ثانية، ويقف تحت الماوس', async ({ page }) => {
+  await page.clock.install();
+  await stub(page, [layoutRow('departments', 'departments', 0), bannerRow({ layout: 'slider', speed: 'fast' })], THREE);
+  await page.goto('/');
+  const slides = page.getByTestId('offers-slide');
+  await expect(slides).toHaveCount(3, { timeout: 20_000 });
+  const shown = () => slides.evaluateAll((els) => els.findIndex((el) => el.getAttribute('data-state') === 'active'));
+  expect(await shown()).toBe(0);
+  await page.clock.runFor(4_200);                                  // «fast» = 4 seconds
+  expect(await shown()).toBe(1);
+  await page.getByTestId('offers-slider').hover();
+  await page.clock.runFor(12_000);
+  expect(await shown()).toBe(1);                                   // paused while the pointer is on it
+  await page.mouse.move(2, 2);
+  await page.clock.runFor(4_200);
+  expect(await shown()).toBe(2);
+});
+
+test('السلايدر: من غير حركة تلقائية ما بيتحركش، وعرض واحد بس مفيش له أسهم', async ({ page }) => {
+  await page.clock.install();
+  await stub(page, [layoutRow('departments', 'departments', 0), bannerRow({ layout: 'slider', speed: 'off' })], THREE);
+  await page.goto('/');
+  const slides = page.getByTestId('offers-slide');
+  await expect(slides).toHaveCount(3, { timeout: 20_000 });
+  await page.clock.runFor(60_000);
+  expect(await slides.evaluateAll((els) => els.findIndex((el) => el.getAttribute('data-state') === 'active'))).toBe(0);
+  await expect(page.locator('.offers-slider__progress')).toHaveCount(0);
+
+  const one = await page.context().newPage();
+  await stub(one, [layoutRow('departments', 'departments', 0), bannerRow({ layout: 'slider' })], live('o1', 'عرض واحد', ['b1']));
+  await one.goto('/');
+  await expect(one.getByTestId('offers-slide')).toHaveCount(1, { timeout: 20_000 });
+  await expect(one.getByTestId('offers-slider-next')).toHaveCount(0);
+  await expect(one.getByTestId('offers-slider-dot')).toHaveCount(0);
+});
+
+test('الشريط المتحرك: العروض بتجري فيه، وبيقف تحت الماوس، وكل عرض لينك لصفحة العروض', async ({ page }) => {
+  await stub(page, [layoutRow('departments', 'departments', 0), bannerRow({ layout: 'ticker', size: 'sm', speed: 'normal' })], THREE);
+  await page.goto('/');
+  const ticker = page.getByTestId('offers-ticker');
+  await expect(ticker).toBeVisible({ timeout: 20_000 });
+  await expect(banner(page)).toHaveAttribute('data-layout', 'ticker');
+  await expect(ticker).toHaveAttribute('data-moving', 'true');
+  await expect(cards(page)).toHaveCount(0);
+  const items = page.getByTestId('offers-ticker-item');
+  await expect(items).toHaveCount(3);
+  await expect(items.first()).toHaveAttribute('href', /\/offers#o-o2$/);
+  await expect(items.first()).toContainText('اشتري 2 وخذ 1 مجانًا');
+  await expect(items.first()).toContainText('اشتري 2 وخد التالت');
+  await expect(items.nth(1)).toContainText('خصم 20٪');
+  // it runs (one lap takes at least 8 seconds) and the second set is only an echo for the loop: hidden from screen readers
+  const track = page.locator('.offers-ticker__track');
+  const css = await track.evaluate((el) => { const s = getComputedStyle(el); return { name: s.animationName, dur: parseFloat(s.animationDuration), state: s.animationPlayState }; });
+  expect(css.name).toBe('offers-marquee');
+  expect(css.dur).toBeGreaterThanOrEqual(8);
+  expect(css.state).toBe('running');
+  await expect(page.locator('.offers-ticker__set').nth(1)).toHaveAttribute('aria-hidden', 'true');
+  await ticker.hover();
+  expect(await track.evaluate((el) => getComputedStyle(el).animationPlayState)).toBe('paused');
+});
+
+test('الشريط المتحرك: عرض واحد بيتكرر لحد ما يملا الشريط، ومن غير حركة بيبقى صف تسحبه', async ({ page }) => {
+  await stub(page, [layoutRow('departments', 'departments', 0), bannerRow({ layout: 'ticker' })], live('o1', 'عرض واحد', ['b1']));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await expect(page.getByTestId('offers-ticker')).toBeVisible({ timeout: 20_000 });
+  await expect.poll(async () => page.locator('.offers-ticker__set').first().evaluate((el) => (el as HTMLElement).scrollWidth >= (el.closest('.offers-ticker') as HTMLElement).clientWidth)).toBe(true);
+
+  const still = await page.context().newPage();
+  await stub(still, [layoutRow('departments', 'departments', 0), bannerRow({ layout: 'ticker', speed: 'off' })], THREE);
+  await still.goto('/');
+  await expect(still.getByTestId('offers-ticker')).toHaveAttribute('data-moving', 'false', { timeout: 20_000 });
+  await expect(still.locator('.offers-ticker__set')).toHaveCount(1);
+  expect(await still.locator('.offers-ticker__track').evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+});
+
+test('الشريط الصغير المتبدّل: عرض واحد في الشريط والتاني يحل مكانه، ويقف تحت الماوس', async ({ page }) => {
+  await page.clock.install();
+  await stub(page, [layoutRow('departments', 'departments', 0), bannerRow({ layout: 'bar', size: 'sm', speed: 'fast' })], THREE);
+  await page.goto('/');
+  const bar = page.getByTestId('offers-bar');
+  await expect(bar).toBeVisible({ timeout: 20_000 });
+  await expect(banner(page)).toHaveAttribute('data-layout', 'bar');
+  const slots = bar.locator('.offers-bar__slot');
+  await expect(slots).toHaveCount(3);
+  const active = () => slots.evaluateAll((els) => els.findIndex((el) => el.getAttribute('data-state') === 'active'));
+  expect(await active()).toBe(0);
+  await expect(slots.nth(0)).toContainText('اشتري 2 وخد التالت');
+  await page.clock.runFor(4_200);
+  expect(await active()).toBe(1);
+  await expect(slots.nth(1).getByTestId('offers-bar-item')).toHaveAttribute('href', /\/offers#o-o1$/);
+  await bar.hover();
+  await page.clock.runFor(10_000);
+  expect(await active()).toBe(1);
+});
+
+test('الأحجام: الصغير أقل ارتفاعًا من المتوسط وهو أقل من الكبير (الشريط والسلايدر)', async ({ page }) => {
+  const height = async (layout: string, size: string) => {
+    const p = await page.context().newPage();
+    await stub(p, [layoutRow('departments', 'departments', 0), bannerRow({ layout, size, speed: 'off' })], THREE);
+    await p.setViewportSize({ width: 1280, height: 900 });
+    await p.goto('/');
+    await expect(p.getByTestId('offers-banner')).toBeVisible({ timeout: 20_000 });
+    const h = await p.getByTestId('offers-banner').evaluate((el) => el.getBoundingClientRect().height);
+    await p.close();
+    return h;
+  };
+  for (const layout of ['slider', 'bar', 'ticker']) {
+    const [sm, md, lg] = [await height(layout, 'sm'), await height(layout, 'md'), await height(layout, 'lg')];
+    expect(sm, layout).toBeLessThan(md);
+    expect(md, layout).toBeLessThan(lg);
+  }
+});
+
+test('كل الأشكال على الموبايل من غير سكرول أفقي للصفحة', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  for (const layout of ['cards', 'slider', 'ticker', 'bar']) {
+    const p = await page.context().newPage();
+    await p.setViewportSize({ width: 390, height: 800 });
+    await stub(p, [layoutRow('departments', 'departments', 0), bannerRow({ layout })], THREE);
+    await p.goto('/');
+    await expect(p.getByTestId('offers-banner')).toBeVisible({ timeout: 20_000 });
+    await p.waitForTimeout(400);
+    expect(await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), layout).toBeLessThanOrEqual(0);
+    await p.close();
+  }
+});
+
+test('المعاينة بعروض تجريبية شغّالة بكل الأشكال', async ({ page }) => {
+  for (const layout of ['slider', 'ticker', 'bar']) {
+    const p = await page.context().newPage();
+    await stub(p, [layoutRow('departments', 'departments', 0), bannerRow({ layout })], []);
+    await p.goto('/?preview=home');
+    await expect(p.getByTestId('offers-banner')).toHaveAttribute('data-layout', layout, { timeout: 20_000 });
+    await expect(p.getByTestId('offers-banner-sample')).toBeVisible();
+    await p.close();
+  }
+});
