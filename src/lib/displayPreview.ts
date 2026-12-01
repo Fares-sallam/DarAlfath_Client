@@ -37,10 +37,14 @@ export interface NodePageDraft {
   };
 }
 
+/** The «ترتيب الكتب» being edited in the dashboard: book id → its number (1 = first); a book that is not in it has no number. */
+export type BookOrderDraft = Record<string, number>;
+
 let state: DisplaySettings | null = null;
 let lookState: StorefrontAppearance | null = null;
 let departmentsState: DepartmentsDraft | null = null;
 let nodePageState: NodePageDraft | null = null;
+let bookOrderState: BookOrderDraft | null = null;
 const listeners = new Set<() => void>();
 
 export const getDisplayPreview = () => state;
@@ -67,6 +71,12 @@ export function setNodePagePreview(next: NodePageDraft | null) {
   nodePageState = next;
   listeners.forEach((l) => l());
 }
+export const getBookOrderPreview = () => bookOrderState;
+export function setBookOrderPreview(next: BookOrderDraft | null) {
+  if (JSON.stringify(next) === JSON.stringify(bookOrderState)) return;
+  bookOrderState = next;
+  listeners.forEach((l) => l());
+}
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
@@ -81,6 +91,9 @@ export const useDepartmentsPreview = (): DepartmentsDraft | null => useSyncExter
 /** The draft of this node's page the dashboard sent (only the fields it changes), or null. */
 export const useNodePagePreview = (nodeId: string | null | undefined): NodePageDraft['fields'] | null =>
   useSyncExternalStore(subscribe, () => (nodeId && nodePageState?.id === nodeId ? nodePageState.fields : null), () => null);
+
+/** The «ترتيب الكتب» draft the dashboard sent, or null (then the saved numbers are used). */
+export const useBookOrderPreview = (): BookOrderDraft | null => useSyncExternalStore(subscribe, getBookOrderPreview, () => null);
 
 /** The pages a preview may be sent to: the home page, the books page (or one series / section / category page of it), one book, the sign-in page and the cart. */
 const NAVIGABLE = /^\/(?:$|books(?:\?(?:series|node)=[0-9a-fA-F-]{36})?$|account$|cart$|book\/[0-9a-fA-F-]{36}$)/;
@@ -107,6 +120,17 @@ export function parseDepartmentsDraft(raw: unknown): DepartmentsDraft | null {
     }
   }
   return { ids, images };
+}
+
+/** The «ترتيب الكتب» draft, read safely: book ids and whole numbers from 1 up only (null when it is not an object). */
+export function parseBookOrderDraft(raw: unknown): BookOrderDraft | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const out: BookOrderDraft = {};
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>).slice(0, 5000)) {
+    const rank = Number(value);
+    if (UUID.test(id) && Number.isInteger(rank) && rank >= 1 && rank <= 100000) out[id] = rank;
+  }
+  return out;
 }
 
 /** One node page's draft, read safely: every field held to what the page can draw (null when it is not one). */
@@ -162,6 +186,8 @@ export interface DisplayPreviewMessage {
   departments: DepartmentsDraft | null | undefined;
   /** one node page being edited (null = back to the saved one; undefined = keep what is shown) */
   nodePage: NodePageDraft | null | undefined;
+  /** the «ترتيب الكتب» being edited (null = back to the saved numbers; undefined = keep what is shown) */
+  bookOrder: BookOrderDraft | null | undefined;
   navigate: string | null;
   /** where to scroll to once the page is there: the footer, the «أقسام المتجر» cards, or the top */
   scroll: 'footer' | 'top' | 'departments' | null;
@@ -177,6 +203,7 @@ export function parseDisplayPreviewMessage(data: unknown): DisplayPreviewMessage
     theme: d.theme === 'dark' ? 'dark' : d.theme === 'light' ? 'light' : null,
     departments: !('departments' in d) || d.departments === undefined ? undefined : d.departments === null ? null : parseDepartmentsDraft(d.departments),
     nodePage: !('nodePage' in d) || d.nodePage === undefined ? undefined : d.nodePage === null ? null : parseNodePageDraft(d.nodePage),
+    bookOrder: !('bookOrder' in d) || d.bookOrder === undefined ? undefined : d.bookOrder === null ? null : parseBookOrderDraft(d.bookOrder),
     navigate: isPreviewRoute(d.navigate) ? d.navigate : null,
     scroll: d.scroll === 'footer' || d.scroll === 'top' || d.scroll === 'departments' ? d.scroll : null,
   };
@@ -212,6 +239,7 @@ export function startDisplayPreviewBridge(go: (path: string) => void, applyTheme
     if (message.appearance !== undefined) setLookPreview(message.appearance);
     if (message.departments !== undefined) setDepartmentsPreview(message.departments);
     if (message.nodePage !== undefined) setNodePagePreview(message.nodePage);
+    if (message.bookOrder !== undefined) setBookOrderPreview(message.bookOrder);
     if (message.theme) applyTheme(message.theme);
     if (message.navigate && message.navigate !== lastNavigate) {
       lastNavigate = message.navigate;

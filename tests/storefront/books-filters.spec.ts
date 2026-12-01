@@ -95,7 +95,7 @@ test('منطق التصفية: المؤلف بإملاءين، والتحويل 
     { key: r.key[0], label: 'د / أيمن أمين عبدالغني', count: 3 }, // the spelling most of their books use
     { key: r.key[2], label: 'عبدالرحمن بكر', count: 1 },
   ]);
-  expect(r.parsed).toMatchObject({ sort: 'title', min: 50, max: null, availableOnly: true, saleOnly: true });   // Arabic digits read, a negative ignored
+  expect(r.parsed).toMatchObject({ sort: 'order', min: 50, max: null, availableOnly: true, saleOnly: true });   // Arabic digits read, a negative ignored
   expect(r.parsedGood).toMatchObject({ sort: 'newest', min: 25.5, max: 100 });
   expect(r.byAuthor).toBe('abc');
   // A book matches a range its cheapest-to-dearest span overlaps: b costs 30–90.

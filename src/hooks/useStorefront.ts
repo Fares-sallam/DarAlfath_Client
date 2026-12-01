@@ -4,6 +4,8 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useCountry } from '@/contexts/CountryContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { newestFirst } from '@/lib/catalogFilters';
+import { ranksFromRows } from '@/lib/bookOrder';
+import { useBookOrderPreview } from '@/lib/displayPreview';
 import type { GalleryImage } from '@/lib/productGallery';
 import type { BundleContentItem, CategoryItem, ProductItem, ProductVariantItem, SeriesItem, StoreSettings } from '@/types/store';
 
@@ -308,8 +310,14 @@ export function useShippingRate(
 export function useProducts() {
   const { selectedCountry } = useCountry();
   const countryCode = selectedCountry?.code || undefined;
+  // while the dashboard edits «ترتيب الكتب», its unsaved numbers replace the saved ones
+  const orderDraft = useBookOrderPreview();
+  const applyDraft = useMemo(
+    () => (orderDraft ? (rows: ProductItem[]): ProductItem[] => rows.map((p) => ({ ...p, display_rank: orderDraft[p.product_id] ?? null })) : undefined),
+    [orderDraft],
+  );
 
-  return useQuery({
+  return useQuery<ProductItem[], Error, ProductItem[]>({
     queryKey: ['products-public-catalog', countryCode ?? 'all'],
     queryFn: async (): Promise<ProductItem[]> => {
       if (!isSupabaseConfigured) return [];
@@ -324,11 +332,17 @@ export function useProducts() {
           query = query.eq('country_code', countryCode);
         }
 
-        const [{ data, error }, { data: statsRows }] = await Promise.all([
+        const [{ data, error }, { data: statsRows }, orderRows] = await Promise.all([
           query,
           supabase.from('product_review_stats').select('product_id, reviews_count, avg_rating'),
+          // «ترتيب الكتب»: a shop that has not numbered its books (or a database before the table) reads as no numbers at all
+          supabase.from('book_display_order').select('product_id, display_rank').limit(5000).then(
+            ({ data: rows, error: orderError }) => (orderError ? [] : rows ?? []),
+            () => [],
+          ),
         ]);
         if (error || !data) return [];
+        const ranks = ranksFromRows(orderRows);
 
         const statsMap = new Map<string, ReviewStats>(
           (statsRows ?? []).map((s: { product_id: string; reviews_count: number; avg_rating: number }) => [
@@ -337,11 +351,15 @@ export function useProducts() {
           ])
         );
 
-        return (data as PublicCatalogRow[]).map((row) => normalizeProduct(row, statsMap.get(row.product_id)));
+        return (data as PublicCatalogRow[]).map((row) => ({
+          ...normalizeProduct(row, statsMap.get(row.product_id)),
+          display_rank: ranks.get(row.product_id) ?? null,
+        }));
       } catch {
         return [];
       }
     },
+    select: applyDraft,
   });
 }
 

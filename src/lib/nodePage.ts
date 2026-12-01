@@ -5,6 +5,7 @@
  */
 import { childrenOf, descendantIds, type BooksSort, type CatalogNode, type ProductLink } from '@/lib/catalogTree';
 import { newestFirst } from '@/lib/catalogFilters';
+import { compareRank } from '@/lib/bookOrder';
 import type { ProductItem } from '@/types/store';
 
 /** The books linked to a node or to anything below it. */
@@ -19,9 +20,10 @@ export function productIdsUnder(nodes: readonly CatalogNode[], links: readonly P
 const byTitle = (a: ProductItem, b: ProductItem) => a.title.localeCompare(b.title, 'ar');
 
 /**
- * A node's books in the order the dashboard chose for the website. «يدوي»: the books linked straight to the node
- * in their saved order, then the ones that come through something below it, alphabetically. «الأكثر مبيعًا» has
- * no sales figures on the website yet, so it follows the manual order.
+ * A node's books in the order the dashboard chose for the website. «يدوي»: first by the shop-wide «ترتيب الكتب»
+ * number (a book without one comes after every numbered book), then the books linked straight to the node in their
+ * saved order, then the ones that come through something below it, alphabetically. «الأكثر مبيعًا» has no sales
+ * figures on the website yet, so it follows the manual order.
  */
 export function orderBooks(
   books: readonly ProductItem[],
@@ -35,7 +37,12 @@ export function orderBooks(
   for (const link of links) {
     if (link.node_id === nodeId) rank.set(link.product_id, Math.min(rank.get(link.product_id) ?? Infinity, link.sort_order));
   }
-  return [...books].sort((a, b) => (rank.get(a.product_id) ?? Infinity) - (rank.get(b.product_id) ?? Infinity) || byTitle(a, b));
+  return [...books].sort(
+    (a, b) =>
+      compareRank(a.display_rank, b.display_rank) ||
+      (rank.get(a.product_id) ?? Infinity) - (rank.get(b.product_id) ?? Infinity) ||
+      byTitle(a, b),
+  );
 }
 
 export interface NodeStrip {

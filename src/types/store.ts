@@ -121,6 +121,8 @@ export interface ProductItem {
   is_bundle?: boolean;
   /** When the book was added to the catalog (what "وصل حديثًا" and the newest-first sort go by). */
   created_at?: string | null;
+  /** The shop-wide «ترتيب الكتب» number (1 = first) from the dashboard; null/absent = no number, so the book follows every numbered one. */
+  display_rank?: number | null;
 }
 
 /** One book inside a bundle, as shown on the bundle's page. */

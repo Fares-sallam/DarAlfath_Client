@@ -4,9 +4,10 @@
  * button works); this reads it and applies it.
  */
 import { matchesSearch, normalizeSearchText } from './search';
+import { compareRank } from './bookOrder';
 import type { ProductItem } from '@/types/store';
 
-export type SortKey = 'title' | 'newest' | 'price-asc' | 'price-desc' | 'discount' | 'rating';
+export type SortKey = 'order' | 'title' | 'newest' | 'price-asc' | 'price-desc' | 'discount' | 'rating';
 
 export interface CatalogFilters {
   q: string;
@@ -30,7 +31,11 @@ export interface CatalogFilters {
   sort: SortKey;
 }
 
+/** The order the page opens in: the dashboard's «ترتيب الكتب» (alphabetical for books with no number, and for everything while none is numbered). */
+export const DEFAULT_SORT: SortKey = 'order';
+
 export const SORT_LABELS: Record<SortKey, string> = {
+  order: 'ترتيب الدار',
   title: 'ترتيب أبجدي',
   newest: 'الأحدث أولًا',
   'price-asc': 'السعر من الأقل',
@@ -61,7 +66,7 @@ export function parseFilters(params: URLSearchParams): CatalogFilters {
     availableOnly: params.get('available') === '1',
     saleOnly: params.get('sale') === '1',
     ebookOnly: params.get('ebook') === '1',
-    sort: sort && SORT_KEYS.includes(sort) ? sort : 'title',
+    sort: sort && SORT_KEYS.includes(sort) ? sort : DEFAULT_SORT,
   };
 }
 
@@ -107,6 +112,9 @@ export const newestFirst = <T extends Pick<ProductItem, 'created_at' | 'title'>>
 
 function sortRows(rows: ProductItem[], sort: SortKey): ProductItem[] {
   switch (sort) {
+    case 'order':
+      // the dashboard's numbers first; books without one (and every book while none is numbered) alphabetically
+      return rows.sort((a, b) => compareRank(a.display_rank, b.display_rank) || a.title.localeCompare(b.title, 'ar'));
     case 'newest':
       return newestFirst(rows);
     case 'price-asc':

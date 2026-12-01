@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
-import { SORT_LABELS, activeFilterCount, type AuthorOption, type CatalogFilters, type SortKey } from '@/lib/catalogFilters';
+import { DEFAULT_SORT, SORT_LABELS, activeFilterCount, type AuthorOption, type CatalogFilters, type SortKey } from '@/lib/catalogFilters';
 
 interface Option { value: string; label: string }
 
@@ -105,7 +105,7 @@ export default function BooksFilterBar({
         />
         <label className="catalog-filters__sort">
           <span className="catalog-filters__label">الترتيب</span>
-          <select aria-label="الترتيب" value={filters.sort} onChange={(e) => setParam('sort', e.target.value === 'title' ? '' : e.target.value)}>
+          <select aria-label="الترتيب" value={filters.sort} onChange={(e) => setParam('sort', e.target.value === DEFAULT_SORT ? '' : e.target.value)}>
             {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
               <option key={key} value={key}>{SORT_LABELS[key]}</option>
             ))}
