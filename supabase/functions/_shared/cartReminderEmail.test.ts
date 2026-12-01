@@ -48,3 +48,23 @@ Deno.test('cleanItems: junk rows go, numbers are bounded, only https pictures st
   assertEquals(cleanItems('nope'), []);
   assertEquals(money(12.5, null), '12.5 ج.م');
 });
+
+Deno.test('the house identity: the lockup and the frieze (PNG, from the shop), DIN Next and Bahij with web-font files, the brand colours', () => {
+  const { html } = buildReminderEmail(base);
+  assert(html.includes('src="https://shop.example/branding/email-logo.png"'), 'logo');
+  assert(html.includes('alt="دار الفتح للنشر والتوزيع"'), 'logo alt');
+  assert(html.split('https://shop.example/patterns/email-frieze.png').length === 3, 'a frieze above the words and one under them');
+  for (const f of ['din-next-arabic-700', 'din-next-arabic-400', 'bahij-400', 'bahij-700']) assert(html.includes(`https://shop.example/fonts/${f}.woff2`), `font file ${f}`);
+  assert(html.includes("'DIN Next LT Arabic'") && html.includes("'Bahij TheSansArabic'"), 'both families');
+  // inline too: Gmail and Outlook drop web fonts and read the family from the element
+  assert(html.includes("font-family:'Bahij TheSansArabic','DIN Next LT Arabic'"), 'text family inline');
+  for (const c of ['#054180', '#2aa3ab', '#067e70', '#dae8e6']) assert(html.includes(c), `colour ${c}`);
+  assert(html.includes('dir="rtl"') && html.includes('lang="ar"') && html.includes('name="color-scheme" content="light"'), 'rtl, arabic, light only');
+  assert(!html.includes('.svg'), 'no SVG (mail programs do not show it)');
+});
+
+Deno.test('a shop address with a trailing slash does not double it in the picture and font links', () => {
+  const { html } = buildReminderEmail({ ...base, siteUrl: 'https://shop.example/' });
+  assert(!html.includes('shop.example//'), 'no double slash');
+  assert(html.includes('https://shop.example/branding/email-logo.png') && html.includes('href="https://shop.example/store/cart"'), 'links');
+});

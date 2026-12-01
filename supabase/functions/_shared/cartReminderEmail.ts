@@ -50,13 +50,31 @@ export const money = (n: number, currency: string | null) => `${num(n)} ${curren
 
 const pick = (value: string | null | undefined, fallback: string) => (value && value.trim() ? value.trim() : fallback);
 
+// ── the house identity (see src/styles-brand.css): the lockup, the crescent frieze, DIN Next for headings and Bahij for text ──────────
+export const BRAND = {
+  navy: '#054180', teal: '#2aa3ab', green: '#067e70', mint: '#dae8e6',
+  text: '#0e2542', muted: '#5b6b80', line: '#d8e5e3', page: '#f7fbfa',
+} as const;
+/** The families, with the fallbacks a mail program uses when it ignores web fonts (Gmail and Outlook do; Apple Mail and most phones don't). */
+export const DISPLAY_FONT = "'DIN Next LT Arabic','Bahij TheSansArabic','Segoe UI',Tahoma,Arial,sans-serif";
+export const TEXT_FONT = "'Bahij TheSansArabic','DIN Next LT Arabic','Segoe UI',Tahoma,Arial,sans-serif";
+/** PNG copies of the brand's SVG files (mail programs do not show SVG), kept in the website's public folder. */
+export const EMAIL_LOGO_PATH = '/branding/email-logo.png';
+export const EMAIL_FRIEZE_PATH = '/patterns/email-frieze.png';
+export const EMAIL_FONT_FILES = [
+  { family: 'DIN Next LT Arabic', file: '/fonts/din-next-arabic-700.woff2', weight: '700' },
+  { family: 'DIN Next LT Arabic', file: '/fonts/din-next-arabic-400.woff2', weight: '400' },
+  { family: 'Bahij TheSansArabic', file: '/fonts/bahij-400.woff2', weight: '400' },
+  { family: 'Bahij TheSansArabic', file: '/fonts/bahij-700.woff2', weight: '700' },
+] as const;
+
 export interface BuildInput {
   customerName: string;
   items: ReminderItem[];
   subtotal: number;
   currency: string | null;
   texts: ReminderTexts;
-  /** the shop, e.g. https://darolfath.com */
+  /** the shop, e.g. https://darolfath.com (the logo, the frieze and the fonts are read from here) */
   siteUrl: string;
   /** the page the unsubscribe button opens */
   unsubscribeUrl: string;
@@ -71,39 +89,52 @@ export function buildReminderEmail(input: BuildInput): { subject: string; html: 
   const button = pick(t.button_label, DEFAULT_TEXTS.button_label);
   const subject = `${input.test ? '[تجربة] ' : ''}${pick(t.subject, DEFAULT_TEXTS.subject)}`;
   const name = input.customerName.trim();
+  const site = input.siteUrl.replace(/\/$/, '');
   const shown = input.items.slice(0, MAX_SHOWN);
   const more = input.items.length - shown.length;
+  const D = `font-family:${DISPLAY_FONT}`;
+  const T = `font-family:${TEXT_FONT}`;
+  const fonts = EMAIL_FONT_FILES.map((f) => `@font-face{font-family:'${f.family}';src:url('${site}${f.file}') format('woff2');font-weight:${f.weight};font-style:normal}`).join('');
   const rows = shown.map((i) => `
       <tr>
-        <td style="padding:10px 0;width:56px">${i.image ? `<img src="${escapeHtml(i.image)}" width="48" height="68" alt="" style="display:block;border-radius:6px;object-fit:cover;background:#e2e8f0">` : '<div style="width:48px;height:68px;border-radius:6px;background:#e2e8f0"></div>'}</td>
-        <td style="padding:10px 12px;font-size:14px;line-height:1.7;color:#0f172a"><strong>${escapeHtml(i.title)}</strong><br><span style="color:#64748b">${i.quantity} × ${escapeHtml(money(i.price, input.currency))}</span></td>
-      </tr>`).join('');
+        <td style="padding:12px 0;width:60px;vertical-align:top">${i.image ? `<img src="${escapeHtml(i.image)}" width="52" height="74" alt="" style="display:block;border-radius:6px;object-fit:cover;background:${BRAND.mint}">` : `<div style="width:52px;height:74px;border-radius:6px;background:${BRAND.mint}"></div>`}</td>
+        <td style="padding:12px 14px;vertical-align:middle;font-size:15px;line-height:1.7;color:${BRAND.text};${T}"><strong style="${D};font-weight:700">${escapeHtml(i.title)}</strong><br><span style="color:${BRAND.muted}">${i.quantity} × ${escapeHtml(money(i.price, input.currency))}</span></td>
+      </tr>`).join('<tr><td colspan="2" style="height:1px;background:' + BRAND.line + ';font-size:0;line-height:0">&nbsp;</td></tr>');
   const html = `<!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
 <title>${escapeHtml(headline)}</title>
+<style>${fonts}</style>
 </head>
-<body style="margin:0;padding:0;background:#f8fafc;font-family:'Cairo','Segoe UI',Tahoma,sans-serif;color:#0f172a">
-<div style="max-width:600px;margin:0 auto;padding:24px">
-  <div style="background:#054180;color:#ffffff;padding:26px 24px;border-radius:16px 16px 0 0;text-align:center">
-    <h1 style="margin:0 0 6px;font-size:22px">دار الفتح للنشر والتوزيع</h1>
-    <p style="margin:0;opacity:.92;font-size:17px">${escapeHtml(headline)}</p>
-  </div>
-  <div style="background:#ffffff;padding:26px 24px;border:1px solid #e2e8f0">
-    <p style="margin:0 0 16px;line-height:1.9;color:#334155;font-size:15px">${name ? `أهلاً ${escapeHtml(name)},<br>` : ''}${escapeHtml(intro)}</p>
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0">${rows}
-    </table>
-    ${more > 0 ? `<p style="margin:10px 0 0;color:#64748b;font-size:13px">و${more} ${more === 1 ? 'كتاب' : 'كتب'} كمان في السلة</p>` : ''}
-    <p style="margin:16px 0 0;font-size:15px;color:#0f172a">إجمالي السلة: <strong>${escapeHtml(money(input.subtotal, input.currency))}</strong></p>
-    <div style="text-align:center;margin-top:24px">
-      <a href="${escapeHtml(input.siteUrl)}/store/cart" style="display:inline-block;background:#054180;color:#ffffff;padding:13px 32px;border-radius:12px;text-decoration:none;font-weight:700">${escapeHtml(button)}</a>
+<body style="margin:0;padding:0;background:${BRAND.page};${T};color:${BRAND.text}">
+<div style="max-width:600px;margin:0 auto;padding:24px 16px">
+  <div style="background:#ffffff;border:1px solid ${BRAND.line};border-radius:20px;overflow:hidden">
+    <div style="padding:26px 24px 18px;text-align:center">
+      <img src="${escapeHtml(site)}${EMAIL_LOGO_PATH}" width="240" alt="دار الفتح للنشر والتوزيع" style="display:inline-block;width:240px;max-width:70%;height:auto;border:0">
     </div>
-  </div>
-  <div style="text-align:center;padding:18px;color:#64748b;font-size:12px;line-height:1.8;background:#ffffff;border-radius:0 0 16px 16px;border:1px solid #e2e8f0;border-top:none">
-    <p style="margin:0">وصلتك الرسالة دي لأنك سبت كتب في سلتك على دار الفتح.</p>
-    <p style="margin:6px 0 0"><a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#64748b">إيقاف تذكيرات السلة</a></p>
+    <img src="${escapeHtml(site)}${EMAIL_FRIEZE_PATH}" width="600" alt="" style="display:block;width:100%;height:auto;border:0">
+    <div style="background:${BRAND.navy};padding:24px;text-align:center;border-bottom:4px solid ${BRAND.teal}">
+      <h1 style="margin:0;font-size:26px;line-height:1.4;font-weight:700;color:#ffffff;${D}">${escapeHtml(headline)}</h1>
+    </div>
+    <div style="padding:28px 24px 30px">
+      <p style="margin:0 0 20px;font-size:16px;line-height:2;color:${BRAND.text};${T}">${name ? `أهلاً ${escapeHtml(name)},<br>` : ''}${escapeHtml(intro)}</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-top:1px solid ${BRAND.line};border-bottom:1px solid ${BRAND.line}">${rows}
+      </table>
+      ${more > 0 ? `<p style="margin:12px 0 0;color:${BRAND.muted};font-size:13px;${T}">و${more} ${more === 1 ? 'كتاب' : 'كتب'} كمان في السلة</p>` : ''}
+      <p style="margin:18px 0 0;font-size:16px;color:${BRAND.text};${T}">إجمالي السلة: <strong style="font-size:20px;color:${BRAND.green};${D};font-weight:700">${escapeHtml(money(input.subtotal, input.currency))}</strong></p>
+      <div style="text-align:center;margin-top:28px">
+        <a href="${escapeHtml(site)}/store/cart" style="display:inline-block;background:${BRAND.navy};color:#ffffff;padding:14px 38px;border-radius:12px;text-decoration:none;font-size:16px;font-weight:700;${D}">${escapeHtml(button)}</a>
+      </div>
+    </div>
+    <img src="${escapeHtml(site)}${EMAIL_FRIEZE_PATH}" width="600" alt="" style="display:block;width:100%;height:auto;border:0">
+    <div style="text-align:center;padding:18px 24px 22px;background:${BRAND.mint};color:${BRAND.muted};font-size:12.5px;line-height:1.9;${T}">
+      <p style="margin:0">وصلتك الرسالة دي لأنك سبت كتب في سلتك على دار الفتح.</p>
+      <p style="margin:6px 0 0"><a href="${escapeHtml(input.unsubscribeUrl)}" style="color:${BRAND.navy};text-decoration:underline">إيقاف تذكيرات السلة</a></p>
+    </div>
   </div>
 </div>
 </body>
