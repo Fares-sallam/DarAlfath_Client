@@ -39,6 +39,29 @@ const textsOf = (raw: unknown): ReminderTexts => {
   return { subject: str(r.subject, 120), headline: str(r.headline, 100), intro: str(r.intro, 400), button_label: str(r.button_label, 40) };
 };
 
+/**
+ * The example cart of the dashboard's preview and test send: two real books of the shop with their covers and prices, so the owner sees
+ * how a cover looks in the email (the made-up ones if the catalogue can't be read or has too few books with a picture).
+ */
+// deno-lint-ignore no-explicit-any
+async function exampleCart(admin: any): Promise<{ items: ReturnType<typeof cleanItems>; subtotal: number; currency: string }> {
+  try {
+    const { data } = await admin
+      .from('products_public_catalog')
+      .select('title, cover_url, main_image_url, starting_price, currency_symbol')
+      .eq('country_code', 'EG')
+      .limit(40);
+    const rows = ((data ?? []) as { title: string; cover_url: string | null; main_image_url: string | null; starting_price: number | string | null; currency_symbol: string | null }[])
+      .filter((r) => (r.cover_url || r.main_image_url) && Number(r.starting_price) > 0)
+      .slice(0, 2);
+    const items = cleanItems(rows.map((r, i) => ({ title: r.title, quantity: i === 0 ? 1 : 2, price: Number(r.starting_price), image: r.cover_url || r.main_image_url })));
+    if (items.length === 2 && items.every((i) => i.image)) {
+      return { items, subtotal: items.reduce((sum, i) => sum + i.price * i.quantity, 0), currency: rows[0].currency_symbol || 'ج.م' };
+    }
+  } catch { /* the made-up cart below */ }
+  return { items: SAMPLE_ITEMS, subtotal: SAMPLE_SUBTOTAL, currency: 'ج.م' };
+}
+
 async function sendEmail(to: string, subject: string, html: string, unsubscribeUrl: string | null) {
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -107,8 +130,9 @@ Deno.serve(async (req) => {
     const { data: saved } = await admin.from('cart_reminder_settings').select('subject, headline, intro, button_label').eq('id', 1).maybeSingle();
     // the texts being edited (blank ones fall back to the standard words, like the real email does)
     const texts = body.texts !== undefined ? textsOf(body.texts) : textsOf(saved);
+    const example = await exampleCart(admin);
     const { subject, html } = buildReminderEmail({
-      customerName: 'اسم العميل', items: SAMPLE_ITEMS, subtotal: SAMPLE_SUBTOTAL, currency: 'ج.م', texts,
+      customerName: 'اسم العميل', items: example.items, subtotal: example.subtotal, currency: example.currency, texts,
       siteUrl: SITE_URL, unsubscribeUrl: `${SITE_URL}/store`, test: body.action === 'test',
     });
 

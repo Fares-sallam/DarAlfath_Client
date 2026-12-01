@@ -68,3 +68,12 @@ Deno.test('a shop address with a trailing slash does not double it in the pictur
   assert(!html.includes('shop.example//'), 'no double slash');
   assert(html.includes('https://shop.example/branding/email-logo.png') && html.includes('href="https://shop.example/store/cart"'), 'links');
 });
+
+Deno.test('built to survive a mail program\'s dark mode: no coloured band behind light words, and the headline is navy words on the white card', () => {
+  const { html } = buildReminderEmail(base);
+  // Gmail flips every colour in dark mode: light words on a navy band would turn into dark words on pale blue. Words in a colour on the
+  // white card turn into light words on a dark card instead, which reads well.
+  assert(!/background:#054180[^"]*">\s*<h1/.test(html), 'the headline is not on a navy band');
+  assert(/<h1 [^>]*color:#054180/.test(html), 'the headline is navy');
+  assert(html.includes('width="270"'), 'the logo tile is shown at 270 px');
+});

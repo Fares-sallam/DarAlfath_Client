@@ -10,20 +10,22 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const png = (p: string) => {
   const b = fs.readFileSync(path.join(root, p));
-  return { signature: b.subarray(0, 8).toString('hex'), width: b.readUInt32BE(16), height: b.readUInt32BE(20), bytes: b.length };
+  return { signature: b.subarray(0, 8).toString('hex'), width: b.readUInt32BE(16), height: b.readUInt32BE(20), colourType: b[25], bytes: b.length };
 };
 const PNG_SIGNATURE = '89504e470d0a1a0a';
 
 test('الشعار والزخرفة للإيميل: PNG حقيقي بالمقاسات المظبوطة، وخفيف', () => {
   const logo = png('public/branding/email-logo.png');
   expect(logo.signature).toBe(PNG_SIGNATURE);
-  expect(logo.width).toBe(960);
-  expect(logo.height).toBe(254);                     // the lockup's own proportions (3213.6 × 850.26)
+  expect(logo.width).toBe(1080);
+  expect(logo.height).toBe(334);                     // the 960 px lockup (3213.6 × 850.26) centred on a white tile
+  expect(logo.colourType).toBe(2);                   // RGB with no transparency: on its own white tile it reads in a dark mode too
   expect(logo.bytes).toBeLessThan(120_000);
   const frieze = png('public/patterns/email-frieze.png');
   expect(frieze.signature).toBe(PNG_SIGNATURE);
   expect(frieze.width).toBe(1200);
   expect(frieze.height).toBe(60);
+  expect(frieze.colourType).toBe(2);
   expect(frieze.bytes).toBeLessThan(120_000);
 });
 

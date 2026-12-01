@@ -59,6 +59,7 @@ export const BRAND = {
 export const DISPLAY_FONT = "'DIN Next LT Arabic','Bahij TheSansArabic','Segoe UI',Tahoma,Arial,sans-serif";
 export const TEXT_FONT = "'Bahij TheSansArabic','DIN Next LT Arabic','Segoe UI',Tahoma,Arial,sans-serif";
 /** PNG copies of the brand's SVG files (mail programs do not show SVG), kept in the website's public folder. */
+// (both pictures sit on an opaque white tile: Gmail's dark mode flips the page behind a transparent picture and the navy would vanish)
 export const EMAIL_LOGO_PATH = '/branding/email-logo.png';
 export const EMAIL_FRIEZE_PATH = '/patterns/email-frieze.png';
 export const EMAIL_FONT_FILES = [
@@ -113,12 +114,13 @@ export function buildReminderEmail(input: BuildInput): { subject: string; html: 
 <body style="margin:0;padding:0;background:${BRAND.page};${T};color:${BRAND.text}">
 <div style="max-width:600px;margin:0 auto;padding:24px 16px">
   <div style="background:#ffffff;border:1px solid ${BRAND.line};border-radius:20px;overflow:hidden">
-    <div style="padding:26px 24px 18px;text-align:center">
-      <img src="${escapeHtml(site)}${EMAIL_LOGO_PATH}" width="240" alt="دار الفتح للنشر والتوزيع" style="display:inline-block;width:240px;max-width:70%;height:auto;border:0">
+    <div style="text-align:center;background:#ffffff">
+      <img src="${escapeHtml(site)}${EMAIL_LOGO_PATH}" width="270" alt="دار الفتح للنشر والتوزيع" style="display:inline-block;width:270px;max-width:80%;height:auto;border:0;border-radius:14px">
     </div>
     <img src="${escapeHtml(site)}${EMAIL_FRIEZE_PATH}" width="600" alt="" style="display:block;width:100%;height:auto;border:0">
-    <div style="background:${BRAND.navy};padding:24px;text-align:center;border-bottom:4px solid ${BRAND.teal}">
-      <h1 style="margin:0;font-size:26px;line-height:1.4;font-weight:700;color:#ffffff;${D}">${escapeHtml(headline)}</h1>
+    <div style="padding:30px 24px 4px;text-align:center">
+      <h1 style="margin:0;font-size:28px;line-height:1.4;font-weight:700;color:${BRAND.navy};${D}">${escapeHtml(headline)}</h1>
+      <div style="width:72px;height:4px;margin:14px auto 0;background:${BRAND.teal};border-radius:2px;font-size:0;line-height:0">&nbsp;</div>
     </div>
     <div style="padding:28px 24px 30px">
       <p style="margin:0 0 20px;font-size:16px;line-height:2;color:${BRAND.text};${T}">${name ? `أهلاً ${escapeHtml(name)},<br>` : ''}${escapeHtml(intro)}</p>
