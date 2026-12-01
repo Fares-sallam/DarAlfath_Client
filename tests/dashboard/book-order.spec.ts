@@ -122,17 +122,59 @@ test('الأرقام العربية بتتقرا، ورقم غلط بيرجع ل
   expect(calls).toEqual([]);
 });
 
-test('الأسهم بتحرّك الكتاب خطوة، وتراجع بيرجع المحفوظ', async ({ page }) => {
+/** Drops a row's grip above or below another row (the top or the bottom quarter of it). */
+async function dragOnto(page: Page, id: string, onto: string, zone: 'before' | 'after') {
+  const row = page.locator(`[data-testid="order-row"][data-book-id="${onto}"]`);
+  const box = (await row.boundingBox())!;
+  await page.locator(`[data-testid="order-row"][data-book-id="${id}"]`).getByTestId('drag-handle')
+    .dragTo(row, { targetPosition: { x: box.width / 2, y: zone === 'before' ? 4 : box.height - 4 } });
+}
+
+test('السحب بالمقبض بدل الأسهم: فوق الكتاب أو تحته، والمقبض بالكيبورد، وتراجع بيرجع المحفوظ', async ({ page }) => {
   await setUp(page, BOOKS.map((b, i) => ({ product_id: b.id, display_rank: i + 1 })));
   await page.goto('/books/order');
+  await expect(page.getByTestId('order-row')).toHaveCount(5);
   await expect(page.getByTestId('order-undo')).toBeDisabled();
-  await page.locator('[data-book-id="b3"]').getByTestId('order-up').click();
-  expect(await rowIds(page)).toEqual(['b1', 'b3', 'b2', 'b4', 'b5']);
+  // the arrows are gone: every row has a grip instead
+  await expect(page.getByTestId('order-up')).toHaveCount(0);
+  await expect(page.getByTestId('order-down')).toHaveCount(0);
+  await expect(page.getByTestId('drag-handle')).toHaveCount(5);
+
+  await dragOnto(page, 'b3', 'b1', 'before');
+  expect(await rowIds(page)).toEqual(['b3', 'b1', 'b2', 'b4', 'b5']);
   await expect(page.locator('[data-book-id="b3"]').getByTestId('chip-was')).toHaveText('كان 3');
-  await expect(page.locator('[data-book-id="b5"]').getByTestId('order-down')).toBeDisabled();
+  await expect(rankOf(page, 'b3')).toHaveValue('1');
+  await expect(page.getByTestId('order-dirty')).toBeVisible();
+  await expect.poll(() => draftSent(page)).toEqual({ b3: 1, b1: 2, b2: 3, b4: 4, b5: 5 });
+
+  await dragOnto(page, 'b1', 'b5', 'after');
+  expect(await rowIds(page)).toEqual(['b3', 'b2', 'b4', 'b5', 'b1']);
+
+  // the keyboard works on the grip too: focus it, then the up and down arrows
+  const grip = page.locator('[data-book-id="b2"]').getByTestId('drag-handle');
+  await grip.focus();
+  await grip.press('ArrowUp');
+  expect(await rowIds(page)).toEqual(['b2', 'b3', 'b4', 'b5', 'b1']);
+
   await page.getByTestId('order-undo').click();
   expect(await rowIds(page)).toEqual(['b1', 'b2', 'b3', 'b4', 'b5']);
   await expect(page.getByTestId('order-dirty')).toHaveCount(0);
+});
+
+test('السحب وفيه فلتر: المكان بيتحسب في القايمة كلها مش في اللي ظاهر بس', async ({ page }) => {
+  // b3 is number 1 and b1 number 2; the others have no number, and only they are shown
+  const { calls } = await setUp(page, [{ product_id: 'b3', display_rank: 1 }, { product_id: 'b1', display_rank: 2 }]);
+  await page.goto('/books/order');
+  await expect(page.getByTestId('order-row')).toHaveCount(5);
+  await page.getByTestId('order-show-unnumbered').click();
+  expect(await rowIds(page)).toEqual(['b2', 'b4', 'b5']);
+  await dragOnto(page, 'b5', 'b2', 'before');
+  expect(await rowIds(page)).toEqual(['b5', 'b2', 'b4']);
+  await page.getByTestId('order-show-all').click();
+  expect(await rowIds(page)).toEqual(['b3', 'b1', 'b5', 'b2', 'b4']);
+  await page.getByTestId('order-save').click();
+  await expect.poll(() => calls.length).toBe(1);
+  expect(calls[0].ids).toEqual(['b3', 'b1', 'b5', 'b2', 'b4']);
 });
 
 test('كتب جديدة من غير رقم: بتيجي بعد المرقّمة، وفيه تنبيه وفلتر، والحفظ بيرقّمها', async ({ page }) => {
