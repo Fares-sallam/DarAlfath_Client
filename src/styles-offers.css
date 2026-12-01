@@ -170,6 +170,26 @@
   .offers-card__time--urgent svg { animation: none; }
 }
 
+/* the owner's own colours: one set for the light mode and one for the dark mode (the component writes both as variables) */
+.offers-banner--custom {
+  --ob-bg: var(--ob-bg-l);
+  --ob-fg: var(--ob-fg-l);
+  --ob-accent: var(--ob-accent-l);
+  --ob-accent-fg: var(--ob-accent-fg-l);
+  --ob-btn-bg: var(--ob-btn-l);
+  --ob-btn-fg: var(--ob-btn-fg-l);
+  border-color: color-mix(in oklab, var(--ob-fg-l) 16%, transparent);
+}
+html.dark .offers-banner--custom {
+  --ob-bg: var(--ob-bg-d);
+  --ob-fg: var(--ob-fg-d);
+  --ob-accent: var(--ob-accent-d);
+  --ob-accent-fg: var(--ob-accent-fg-d);
+  --ob-btn-bg: var(--ob-btn-d);
+  --ob-btn-fg: var(--ob-btn-fg-d);
+  border-color: color-mix(in oklab, var(--ob-fg-d) 16%, transparent);
+}
+
 /* ── sizes (cards and slider: the padding and the type; the slim bars: their height) ── */
 .offers-banner--size-sm { --ob-pad: 14px; --ob-title: clamp(17px, 2.2vw, 22px); --ob-name: 15px; --ob-badge: 13px; --sl-h: 190px; --cv-w: 56px; --cv-h: 80px; --slim-h: 40px; --slim-fs: 13px; }
 .offers-banner--size-md { --sl-h: 250px; --cv-w: 78px; --cv-h: 112px; --slim-h: 52px; --slim-fs: 14.5px; }

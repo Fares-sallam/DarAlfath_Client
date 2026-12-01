@@ -521,6 +521,20 @@ export const BANNER_TICKER_PX_PER_SECOND: Record<Exclude<BannerSpeed, 'off'>, nu
 /** The three things that make up how the banner looks. */
 export interface BannerLook { layout: BannerLayout; size: BannerSize; speed: BannerSpeed }
 
+/** The four colours of the banner in one mode (each a house colour's name or `#rrggbb`, like the e-library tile's). */
+export interface BannerPalette {
+  /** the strip's background */
+  bg: string;
+  /** the words */
+  fg: string;
+  /** the badge, the time left and the moving indicators */
+  accent: string;
+  /** the button (its words turn light or dark by themselves, whichever reads better) */
+  button: string;
+}
+/** The owner's own colours: one set for the light mode and one for the dark mode (`same`: the dark mode simply uses the light set). */
+export interface BannerColors { same: boolean; light: BannerPalette; dark: BannerPalette }
+
 export interface OffersBannerSettings {
   source: BannerSource;
   /** the offers picked when `source` is 'picked', in the order they show (ids from discount_offers) */
@@ -539,11 +553,13 @@ export interface OffersBannerSettings {
   speed: BannerSpeed;
   /** a different shape, size and speed for phones (the website's narrow screens); null = the same as on a computer */
   phone: BannerLook | null;
+  /** colours the owner chose for the light and the dark mode; null = the colour preset above (`tone`) */
+  colors: BannerColors | null;
 }
 
 export const DEFAULT_OFFERS_BANNER: OffersBannerSettings = {
   source: 'all', offerIds: [], countdown: true, booksCount: true, showAllLink: true, buttonLabel: null, tone: 'brand',
-  layout: 'cards', size: 'md', speed: 'normal', phone: null,
+  layout: 'cards', size: 'md', speed: 'normal', phone: null, colors: null,
 };
 export const OFFERS_BANNER_DEFAULT_TITLE = 'عروض شغّالة دلوقتي';
 export const OFFERS_BANNER_DEFAULT_SUBTITLE = 'خصومات لفترة محدودة، لحقها قبل ما تخلص';
@@ -570,6 +586,54 @@ export function bannerOfferIds(raw: unknown): string[] {
   return out;
 }
 
+/** The colours each preset stands for in each mode: what «حدّد ألواني بنفسي» starts from. */
+export const BANNER_PALETTES: Record<PromoTone, { light: BannerPalette; dark: BannerPalette }> = {
+  brand: {
+    light: { bg: '#054180', fg: '#ffffff', accent: '#ffd27a', button: '#ffffff' },
+    dark: { bg: '#054180', fg: '#ffffff', accent: '#ffd27a', button: '#ffffff' },
+  },
+  light: {
+    light: { bg: '#ffffff', fg: '#0e2542', accent: '#c2410c', button: '#054180' },
+    dark: { bg: '#0f2036', fg: '#e8f0f8', accent: '#ffb454', button: '#2aa3ab' },
+  },
+  dark: {
+    light: { bg: '#0b1b30', fg: '#ffffff', accent: '#ffb454', button: '#2aa3ab' },
+    dark: { bg: '#0b1b30', fg: '#ffffff', accent: '#ffb454', button: '#2aa3ab' },
+  },
+};
+
+/** The preset's colours as a custom set (what the owner sees when switching on «حدّد ألواني بنفسي»). */
+export function bannerColorsFromTone(tone: PromoTone): BannerColors {
+  const p = BANNER_PALETTES[tone];
+  const same = JSON.stringify(p.light) === JSON.stringify(p.dark);
+  return { same, light: { ...p.light }, dark: { ...p.dark } };
+}
+
+const readPalette = (raw: unknown, fallback: BannerPalette): BannerPalette => {
+  const o = (isPlain(raw) ? raw : {}) as Record<string, unknown>;
+  const pick = (v: unknown, d: string) => (isTileColor(v) ? v.toLowerCase() : d);
+  return { bg: pick(o.bg, fallback.bg), fg: pick(o.fg, fallback.fg), accent: pick(o.accent, fallback.accent), button: pick(o.button, fallback.button) };
+};
+
+/** Black or white, whichever reads better on a colour (white where the colour follows the theme and can't be known). */
+export function readableOn(colour: string): '#0b1b30' | '#ffffff' {
+  const hex = isTileColor(colour) ? tileHex(colour) : null;
+  return hex && luminance(hex) > 0.4 ? '#0b1b30' : '#ffffff';
+}
+
+/** The banner's CSS variables for both modes (the stylesheet picks the light or the dark set by the page's mode). */
+export function bannerColorVars(c: BannerColors): Record<string, string> {
+  const set = (p: BannerPalette, k: 'l' | 'd'): Record<string, string> => ({
+    [`--ob-bg-${k}`]: tileColorCss(p.bg, 'night'),
+    [`--ob-fg-${k}`]: tileColorCss(p.fg, 'white'),
+    [`--ob-accent-${k}`]: tileColorCss(p.accent, 'teal'),
+    [`--ob-accent-fg-${k}`]: readableOn(p.accent),
+    [`--ob-btn-${k}`]: tileColorCss(p.button, 'white'),
+    [`--ob-btn-fg-${k}`]: readableOn(p.button),
+  });
+  return { ...set(c.light, 'l'), ...set(c.same ? c.light : c.dark, 'd') };
+}
+
 const readLayout = (v: unknown, fallback: BannerLayout): BannerLayout => (v === 'cards' || v === 'slider' || v === 'ticker' || v === 'bar' ? v : fallback);
 const readSize = (v: unknown, fallback: BannerSize): BannerSize => (v === 'sm' || v === 'md' || v === 'lg' ? v : fallback);
 const readSpeed = (v: unknown, fallback: BannerSpeed): BannerSpeed => (v === 'off' || v === 'slow' || v === 'normal' || v === 'fast' ? v : fallback);
@@ -580,6 +644,15 @@ const readLook = (raw: Record<string, unknown>, fallback: BannerLook): BannerLoo
 /** How the banner looks on a phone or a computer: the phone's own choice when the owner made one, else the one look. */
 export function bannerLookOn(b: Pick<OffersBannerSettings, 'layout' | 'size' | 'speed' | 'phone'>, onPhone: boolean): BannerLook {
   return onPhone && b.phone ? b.phone : { layout: b.layout, size: b.size, speed: b.speed };
+}
+
+function readColors(raw: unknown, tone: PromoTone): BannerColors | null {
+  if (!isPlain(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const preset = BANNER_PALETTES[tone];
+  const light = readPalette(o.light, preset.light);
+  const same = o.same === true;
+  return { same, light, dark: same ? { ...light } : readPalette(o.dark, preset.dark) };
 }
 
 /** The banner settings a row carries (anything unreadable counts as the standard ones). */
@@ -599,6 +672,7 @@ export function offersBannerOf(config: Record<string, unknown> | null | undefine
     size: readSize(raw.size, d.size),
     speed: readSpeed(raw.speed, d.speed),
     phone: isPlain(raw.mobile) ? readLook(raw.mobile as Record<string, unknown>, d) : null,
+    colors: readColors(raw.colors, raw.tone === 'light' || raw.tone === 'dark' ? raw.tone : 'brand'),
   };
 }
 
@@ -610,6 +684,7 @@ export function offersBannerConfig(b: OffersBannerSettings): Record<string, unkn
   };
   if (b.source === 'picked') out.offer_ids = bannerOfferIds(b.offerIds);
   if (b.phone) out.mobile = { layout: b.phone.layout, size: b.phone.size, speed: b.phone.speed };
+  if (b.colors) out.colors = { same: b.colors.same, light: { ...b.colors.light }, dark: b.colors.same ? { ...b.colors.light } : { ...b.colors.dark } };
   const button = b.buttonLabel?.trim();
   if (button) out.button_label = button.slice(0, MAX_BANNER_BUTTON);
   return { banner: out };

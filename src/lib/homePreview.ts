@@ -8,6 +8,8 @@ import type { HomeLayoutRow } from '@/lib/homeBlocks';
 
 export const PREVIEW_MESSAGE = 'daralfath:home-preview';
 export const PREVIEW_READY = 'daralfath:home-preview-ready';
+/** Asks the theme provider to show a mode without saving it (the dashboard's preview). */
+export const FORCE_THEME_EVENT = 'daralfath:force-theme';
 
 /** The dashboard's address (the website answers only a page that comes from here; development adds the local ones). */
 const DASHBOARD_ORIGINS = ['https://dar-alfath-dashboard.vercel.app'];
@@ -83,7 +85,7 @@ export function sanitizeRows(raw: unknown): HomeLayoutRow[] | null {
   return rows;
 }
 
-export interface PreviewMessage { rows: HomeLayoutRow[] | null; now: Date | null; country: string | null; scrollTo: string | null }
+export interface PreviewMessage { rows: HomeLayoutRow[] | null; now: Date | null; country: string | null; scrollTo: string | null; theme: 'light' | 'dark' | null }
 
 /** A message from the dashboard, read safely (null when it is not one). */
 export function parsePreviewMessage(data: unknown): PreviewMessage | null {
@@ -91,7 +93,7 @@ export function parsePreviewMessage(data: unknown): PreviewMessage | null {
   const d = data as Record<string, unknown>;
   const now = typeof d.now === 'string' && !Number.isNaN(Date.parse(d.now)) ? new Date(d.now) : null;
   const country = typeof d.country === 'string' && /^[A-Za-z]{2}$/.test(d.country) ? d.country.toUpperCase() : null;
-  return { rows: sanitizeRows(d.rows), now, country, scrollTo: str(d.scrollTo, 80) };
+  return { rows: sanitizeRows(d.rows), now, country, scrollTo: str(d.scrollTo, 80), theme: d.theme === 'dark' || d.theme === 'light' ? d.theme : null };
 }
 
 /** Whether a message from `origin` is the dashboard's. */
@@ -115,6 +117,8 @@ export function startPreviewBridge(): () => void {
     const message = parsePreviewMessage(event.data);
     if (!message) return;
     setPreview({ rows: message.rows, now: message.now, country: message.country });
+    // the dashboard's «فاتح / داكن» switch: the page changes mode without keeping it (the visitor's own choice is never written)
+    if (message.theme) window.dispatchEvent(new CustomEvent(FORCE_THEME_EVENT, { detail: message.theme }));
     if (message.scrollTo && message.scrollTo !== lastScrolled) {
       lastScrolled = message.scrollTo;
       window.setTimeout(() => scrollTo(message.scrollTo as string), 350);

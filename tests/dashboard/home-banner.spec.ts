@@ -261,3 +261,71 @@ test('شكل الموبايل: لو «الجهاز» موبايل بس أو كم
   await expect(page.getByTestId('banner-phone-toggle')).toBeVisible();
   await expect(page.getByTestId('banner-device-note')).toHaveCount(0);
 });
+
+test('ألوان البانر: «حدّد ألواني بنفسي» بيبدأ من اللون الجاهز، وللوضعين ألوان لوحدهم أو نفس الألوان، وبتتحفظ في config.banner.colors', async ({ page }) => {
+  const { writes } = await setUp(page);
+  await page.getByTestId('add-offers-banner').click();
+  await expect(page.getByTestId('banner-light-palette')).toHaveCount(0);
+  await page.getByTestId('banner-tone').selectOption('light');
+  await page.getByTestId('banner-custom-colors').check();
+  // it starts from the «فاتح» preset: its own dark set, so the two modes are not the same
+  await expect(page.getByTestId('banner-colors-same')).not.toBeChecked();
+  await expect(page.getByTestId('banner-light-palette')).toBeVisible();
+  await expect(page.getByTestId('banner-dark-palette')).toBeVisible();
+  await expect(page.getByTestId('banner-light-bg').locator('[aria-pressed="true"]')).toHaveCount(0);   // #ffffff is typed, not a swatch pick…
+  await expect(page.getByTestId('banner-light-bg-hex')).toHaveValue('#ffffff');
+  await expect(page.getByTestId('banner-dark-bg-hex')).toHaveValue('#0f2036');
+
+  await page.getByTestId('banner-light-bg-hex').fill('#fff8e1');
+  await page.getByTestId('banner-light-fg').locator('[data-value="night"]').click();
+  await page.getByTestId('banner-dark-accent').locator('[data-value="teal"]').click();
+  await page.getByTestId('banner-dark-button-hex').fill('#112233');
+  await page.getByTestId('shelf-save').click();
+
+  await expect.poll(() => writes.length).toBe(1);
+  const colors = (bannerOf(lastPost(writes)).config as any).banner.colors;
+  expect(colors).toEqual({
+    same: false,
+    light: { bg: '#fff8e1', fg: 'night', accent: '#c2410c', button: '#054180' },
+    dark: { bg: '#0f2036', fg: '#e8f0f8', accent: 'teal', button: '#112233' },
+  });
+});
+
+test('ألوان البانر: «نفس الألوان للوضعين» بتخلّي محرر واحد، والداكن بيبقى نسخة من الفاتح، وإلغاء ألواني بيرجّع الجاهز', async ({ page }) => {
+  const { writes } = await setUp(page);
+  await page.getByTestId('add-offers-banner').click();
+  await page.getByTestId('banner-custom-colors').check();                      // «لون الدار» preset: the same set in both modes
+  await expect(page.getByTestId('banner-colors-same')).toBeChecked();
+  await expect(page.getByTestId('banner-dark-palette')).toHaveCount(0);
+  await page.getByTestId('banner-light-bg').locator('[data-value="green"]').click();
+  await page.getByTestId('shelf-save').click();
+  await expect.poll(() => writes.length).toBe(1);
+  const saved = (bannerOf(lastPost(writes)).config as any).banner.colors;
+  expect(saved.same).toBe(true);
+  expect(saved.light.bg).toBe('green');
+  expect(saved.dark).toEqual(saved.light);
+
+  // un-check «same»: the dark editor appears (starting as the same colours) and is its own
+  await page.getByTestId('block-row').filter({ hasText: 'بانر العروض' }).getByRole('button', { name: /^تعديل/ }).click();
+  await expect(page.getByTestId('banner-colors-same')).toBeChecked();
+  await page.getByTestId('banner-colors-same').uncheck();
+  await expect(page.getByTestId('banner-dark-palette')).toBeVisible();
+  await expect(page.getByTestId('banner-dark-bg').locator('[aria-pressed="true"]')).toHaveAttribute('data-value', 'green');
+  // switching the custom colours off drops them
+  await page.getByTestId('banner-custom-colors').uncheck();
+  await expect(page.getByTestId('banner-light-palette')).toHaveCount(0);
+  await page.getByTestId('shelf-save').click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect((bannerOf(lastPost(writes)).config as any).banner).not.toHaveProperty('colors');
+});
+
+test('ألوان البانر: تحذير لو الكلام مش بيتقري على الخلفية في أي وضع', async ({ page }) => {
+  await setUp(page);
+  await page.getByTestId('add-offers-banner').click();
+  await page.getByTestId('banner-custom-colors').check();
+  await expect(page.getByTestId('banner-light-contrast')).toHaveCount(0);       // white words on the house navy read well
+  await page.getByTestId('banner-light-bg').locator('[data-value="white"]').click();
+  await expect(page.getByTestId('banner-light-contrast')).toBeVisible();        // white on white do not
+  await page.getByTestId('banner-light-fg').locator('[data-value="night"]').click();
+  await expect(page.getByTestId('banner-light-contrast')).toHaveCount(0);
+});

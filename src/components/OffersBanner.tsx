@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Clock, Gift, Percent, Tag } from 'lucide-react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
 import {
-  BANNER_DEFAULT_BUTTON, BANNER_DWELL_SECONDS, BANNER_TICKER_PX_PER_SECOND, OFFERS_PAGE, bannerLookOn, type BannerSpeed, type OffersBannerSettings,
+  BANNER_DEFAULT_BUTTON, BANNER_DWELL_SECONDS, BANNER_TICKER_PX_PER_SECOND, OFFERS_PAGE, bannerColorVars, bannerLookOn, type BannerSpeed, type OffersBannerSettings,
 } from '@/lib/homeBlocks';
 import { countdown, offerAnchor, offerLine, type OfferCard } from '@/lib/offerBoard';
 
@@ -37,8 +37,10 @@ export default function OffersBanner({ title, subtitle, cards, settings: chosen,
   const Layout = { cards: Cards, slider: Slider, ticker: Ticker, bar: Bar }[settings.layout];
   return (
     <div
-      className={`offers-banner offers-banner--${settings.tone} offers-banner--${settings.layout} offers-banner--size-${settings.size}`}
-      data-testid="offers-banner" data-tone={settings.tone} data-layout={settings.layout} data-size={settings.size} data-sample={sample ? 'true' : undefined}
+      // the owner's own colours (light and dark mode) replace the preset; the variables carry both sets and the stylesheet picks by the page's mode
+      className={`offers-banner ${settings.colors ? 'offers-banner--custom' : `offers-banner--${settings.tone}`} offers-banner--${settings.layout} offers-banner--size-${settings.size}`}
+      style={settings.colors ? (bannerColorVars(settings.colors) as CSSProperties) : undefined}
+      data-testid="offers-banner" data-tone={settings.tone} data-colors={settings.colors ? 'custom' : 'preset'} data-layout={settings.layout} data-size={settings.size} data-sample={sample ? 'true' : undefined}
     >
       <Layout title={title} subtitle={subtitle} cards={cards} settings={settings} sample={sample} now={now} />
     </div>

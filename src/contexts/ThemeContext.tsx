@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { FORCE_THEME_EVENT } from '@/lib/homePreview';
 
 type Theme = 'light' | 'dark';
 
@@ -24,6 +25,18 @@ function getInitialTheme(): Theme {
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  // the dashboard's preview can show the other mode: it is shown, not saved (the visitor's own choice stays as it was)
+  const forced = useRef(false);
+  useEffect(() => {
+    const onForce = (e: Event) => {
+      const next = (e as CustomEvent<Theme>).detail;
+      if (next !== 'light' && next !== 'dark') return;
+      forced.current = true;
+      setTheme(next);
+    };
+    window.addEventListener(FORCE_THEME_EVENT, onForce);
+    return () => window.removeEventListener(FORCE_THEME_EVENT, onForce);
+  }, []);
 
   // Apply/remove class on <html> whenever theme changes
   useEffect(() => {
@@ -33,6 +46,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     } else {
       root.classList.remove('dark');
     }
+    if (forced.current) return;
     try {
       localStorage.setItem('daralfath-theme', theme);
     } catch {}

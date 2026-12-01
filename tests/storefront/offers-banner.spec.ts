@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '../fixtures';
 import { countdown, groupLiveOffers, offerLine, pickBannerOffers, sampleCards, withBooks, type OfferGroup } from '../../src/lib/offerBoard';
 import type { LiveOfferRow } from '../../src/lib/offers';
+import { parsePreviewMessage } from '../../src/lib/homePreview';
 import type { ProductItem } from '../../src/types/store';
 
 // The offers strip of the home page (a block of «الصفحة الرئيسية» in the dashboard) and the /offers page it links to.
@@ -567,4 +568,85 @@ test('شكل الموبايل مع «الجهاز»: بانر للموبايل �
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(banner(page)).toHaveCount(1);
   await expect(banner(page)).toHaveAttribute('data-layout', 'ticker');
+});
+
+// ── the owner's own colours, for the light and the dark mode ──────────────────────────────────────────────────────────────
+
+const OWN = {
+  same: false,
+  light: { bg: '#fff8e1', fg: '#3e2723', accent: '#c2410c', button: '#3e2723' },
+  dark: { bg: '#1a1a2e', fg: '#ffffff', accent: '#ffb454', button: '#2aa3ab' },
+};
+const css = (page: Page, selector: string, prop: string) => page.locator(selector).first().evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+
+test('ألوانك: الوضع الفاتح بألوانه والداكن بألوانه، والكلام على الزر والشارة بيتقلب لوحده لو اللون فاتح أو غامق', async ({ page }) => {
+  await stub(page, [layoutRow('departments', 'departments', 0), bannerRow({ colors: OWN })], THREE);
+  await page.goto('/');
+  await expect(banner(page)).toBeVisible({ timeout: 20_000 });
+  await expect(banner(page)).toHaveAttribute('data-colors', 'custom');
+  // light mode
+  expect(await css(page, '.offers-banner', 'background-color')).toBe('rgb(255, 248, 225)');
+  expect(await css(page, '.offers-card__name', 'color')).toBe('rgb(62, 39, 35)');
+  expect(await css(page, '.offers-card__button', 'background-color')).toBe('rgb(62, 39, 35)');
+  expect(await css(page, '.offers-card__button', 'color')).toBe('rgb(255, 255, 255)');         // light words on a dark button
+  expect(await css(page, '.offers-card__badge', 'background-color')).toBe('rgb(194, 65, 12)');
+  // dark mode (the page's own switch is the `dark` class on <html>)
+  await page.evaluate(() => document.documentElement.classList.add('dark'));
+  expect(await css(page, '.offers-banner', 'background-color')).toBe('rgb(26, 26, 46)');
+  expect(await css(page, '.offers-card__name', 'color')).toBe('rgb(255, 255, 255)');
+  expect(await css(page, '.offers-card__button', 'background-color')).toBe('rgb(42, 163, 171)');
+  expect(await css(page, '.offers-card__badge', 'background-color')).toBe('rgb(255, 180, 84)');
+  expect(await css(page, '.offers-card__badge', 'color')).toBe('rgb(11, 27, 48)');              // dark words on a light orange
+  await page.evaluate(() => document.documentElement.classList.remove('dark'));
+  expect(await css(page, '.offers-banner', 'background-color')).toBe('rgb(255, 248, 225)');
+});
+
+test('نفس الألوان للوضعين: الداكن بياخد ألوان الفاتح، وبدون ألوانك الجاهز (اللون) هو اللي بيشتغل', async ({ page }) => {
+  await stub(page, [layoutRow('departments', 'departments', 0), bannerRow({ colors: { ...OWN, same: true } })], THREE);
+  await page.goto('/');
+  await expect(banner(page)).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => document.documentElement.classList.add('dark'));
+  expect(await css(page, '.offers-banner', 'background-color')).toBe('rgb(255, 248, 225)');
+  expect(await css(page, '.offers-card__button', 'background-color')).toBe('rgb(62, 39, 35)');
+
+  const preset = await page.context().newPage();
+  await stub(preset, [layoutRow('departments', 'departments', 0), bannerRow({ tone: 'dark' })], THREE);
+  await preset.goto('/');
+  await expect(preset.getByTestId('offers-banner')).toHaveAttribute('data-colors', 'preset', { timeout: 20_000 });
+  expect(await preset.locator('.offers-banner').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(11, 27, 48)');
+});
+
+test('ألوان البانر بتشتغل على كل الأشكال (سلايدر وشريط)، وألوان غلط في الإعداد بترجع للجاهز من غير ما تكسر الصفحة', async ({ page }) => {
+  for (const layout of ['slider', 'ticker', 'bar']) {
+    const p = await page.context().newPage();
+    await stub(p, [layoutRow('departments', 'departments', 0), bannerRow({ layout, speed: 'off', colors: OWN })], THREE);
+    await p.goto('/');
+    await expect(p.getByTestId('offers-banner')).toHaveAttribute('data-layout', layout, { timeout: 20_000 });
+    expect(await p.locator('.offers-banner').first().evaluate((el) => getComputedStyle(el).backgroundColor), layout).toBe('rgb(255, 248, 225)');
+    await p.close();
+  }
+  const odd = await page.context().newPage();
+  await stub(odd, [layoutRow('departments', 'departments', 0), bannerRow({ tone: 'brand', colors: { same: true, light: { bg: 'not-a-colour', fg: 5, accent: '#12', button: null } } })], THREE);
+  await odd.goto('/');
+  await expect(odd.getByTestId('offers-banner')).toBeVisible({ timeout: 20_000 });
+  expect(await odd.locator('.offers-banner').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(5, 65, 128)');   // the brand preset's #054180
+});
+
+test('معاينة اللوحة: رسالة «داكن» بتقلب الصفحة للوضع الداكن من غير ما تحفظ اختيار الزائر، و«فاتح» بترجّعها', async ({ page }) => {
+  expect(parsePreviewMessage({ type: 'daralfath:home-preview', rows: [], theme: 'dark' })?.theme).toBe('dark');
+  expect(parsePreviewMessage({ type: 'daralfath:home-preview', rows: [], theme: 'light' })?.theme).toBe('light');
+  expect(parsePreviewMessage({ type: 'daralfath:home-preview', rows: [], theme: 'purple' })?.theme).toBeNull();
+  expect(parsePreviewMessage({ type: 'daralfath:home-preview', rows: [] })?.theme).toBeNull();
+
+  await stub(page, [layoutRow('departments', 'departments', 0), bannerRow({ colors: OWN })], THREE);
+  await page.addInitScript(() => localStorage.setItem('daralfath-theme', 'light'));
+  await page.goto('/?preview=home');
+  await expect(banner(page)).toBeVisible({ timeout: 20_000 });
+  const send = (theme: string) => page.evaluate((t) => window.postMessage({ type: 'daralfath:home-preview', rows: null, now: null, country: null, scrollTo: null, theme: t }, window.location.origin), theme);
+  await send('dark');
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
+  expect(await css(page, '.offers-banner', 'background-color')).toBe('rgb(26, 26, 46)');
+  expect(await page.evaluate(() => localStorage.getItem('daralfath-theme'))).toBe('light');          // the visitor's own choice is untouched
+  await send('light');
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(false);
 });

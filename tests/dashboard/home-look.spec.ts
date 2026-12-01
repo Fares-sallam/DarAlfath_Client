@@ -326,3 +326,33 @@ test('معاينة التطبيق: رسمة تقريبية بنفس الترتي
   await expect(sketch.locator('[data-key="new-arrivals"][data-testid="sketch-block"]')).toBeVisible();
   await expect(hidden.filter({ hasText: 'لسه ما بدأش' })).toHaveCount(0);
 });
+
+test('معاينة الموقع: زرار فاتح/داكن بيبعت الوضع للصفحة، والمعاينة ثابتة وإنت بتنزّل (تحت الهيدر مش وراه)', async ({ page }) => {
+  await page.setViewportSize({ width: 1700, height: 900 });
+  await stubPreview(page);
+  await setUp(page);
+  await page.getByTestId('preview-toggle').click();
+  await expect(page.getByTestId('home-preview')).toBeVisible();
+  await expect.poll(async () => (await lastMessage(page))?.theme).toBe('light');
+  await page.getByTestId('preview-dark').click();
+  await expect.poll(async () => (await lastMessage(page)).theme).toBe('dark');
+  await expect(page.getByTestId('preview-dark')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('preview-light').click();
+  await expect.poll(async () => (await lastMessage(page)).theme).toBe('light');
+
+  // the column follows the page while it scrolls, and sits just under the 80px header (not behind it)
+  const sticky = page.getByTestId('home-preview-sticky');
+  await expect(sticky).toHaveAttribute('data-fixed', 'false');           // at the top of the page it is in its place
+  await page.mouse.move(900, 600);
+  await page.mouse.wheel(0, 900);
+  await expect(sticky).toHaveAttribute('data-fixed', 'true');
+  const box = await sticky.boundingBox();
+  expect(Math.round(box!.y)).toBe(96);
+  await expect(page.getByTestId('preview-dark')).toBeInViewport();       // its controls are reachable from down here
+  // the form below keeps its place: nothing jumped while the column left the flow
+  await page.mouse.wheel(0, 600);
+  expect(Math.round((await sticky.boundingBox())!.y)).toBe(96);
+  // back at the top it returns to its place
+  await page.mouse.wheel(0, -5000);
+  await expect(sticky).toHaveAttribute('data-fixed', 'false');
+});
