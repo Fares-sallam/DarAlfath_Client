@@ -7,6 +7,7 @@ import { usePrivateSeo } from '@/hooks/useSeo';
 import { OrnamentDivider } from '@/components/Ornament';
 import FreeShippingBar from '@/components/FreeShippingBar';
 import CartNudges from '@/components/CartNudges';
+import CartSuggestions from '@/components/CartSuggestions';
 import { useLiveOffers } from '@/hooks/useOffers';
 import { endsText, offerUnitsText } from '@/lib/offers';
 
@@ -121,6 +122,7 @@ export default function CartPage() {
               </article>
             ))}
             <CartNudges />
+            <CartSuggestions />
           </div>
 
           <aside className="cart-summary">

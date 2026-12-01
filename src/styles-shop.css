@@ -928,3 +928,26 @@ html.dark .cart-nudge__add { background: #2aa3ab; color: #00102a; }
   cursor: pointer;
 }
 html.dark .bk3-offers__add { background: #2aa3ab; color: #00102a; }
+
+/* ── «ينتهي غدًا» on a book card, and the cart page's suggestions ── */
+.book-card__ends {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #b45309;
+}
+.book-card__ends--urgent { color: #c2410c; }
+.book-card__ends--urgent svg { animation: ends-tick 1.8s ease-in-out infinite; }
+@keyframes ends-tick { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+html.dark .book-card__ends, html.dark .book-card__ends--urgent { color: #fdba74; }
+@media (prefers-reduced-motion: reduce) { .book-card__ends--urgent svg { animation: none; } }
+
+.cart-suggest { margin-top: 26px; min-width: 0; }
+.cart-suggest__head h2 { margin: 0; font-size: clamp(19px, 2.4vw, 24px); line-height: 1.3; }
+.cart-suggest__head p { margin: 6px 0 14px; color: var(--muted); font-size: 14.5px; line-height: 1.7; }
+.cart-suggest__head p b { color: var(--text); }

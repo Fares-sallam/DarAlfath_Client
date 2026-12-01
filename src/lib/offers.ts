@@ -97,6 +97,31 @@ export function endsText(endsAt: string | null, now: Date = new Date()): string 
   return `ينتهي ${end.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })}`;
 }
 
+/**
+ * The line a book's card shows when one of its offers is about to end: «ينتهي اليوم» / «ينتهي غدًا» / «ينتهي بعد يومين» / «ينتهي بعد 3 أيام»
+ * (the offer that ends first; nothing for an offer with no end, one further than `withinDays` days away, or one that has ended).
+ * `urgent` is true for today and tomorrow.
+ */
+export function endingSoon(
+  offers: readonly Pick<ProductOffer, 'endsAt'>[] | undefined,
+  now: Date = new Date(),
+  withinDays = 3,
+): { text: string; urgent: boolean } | null {
+  let soonest: Date | null = null;
+  for (const o of offers ?? []) {
+    if (!o.endsAt) continue;
+    const end = new Date(o.endsAt);
+    if (Number.isNaN(end.getTime()) || end.getTime() <= now.getTime()) continue;
+    if (!soonest || end.getTime() < soonest.getTime()) soonest = end;
+  }
+  if (!soonest || soonest.getTime() - now.getTime() > withinDays * 86_400_000) return null;
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOfDay(soonest) - startOfDay(now)) / 86_400_000);
+  if (days <= 0) return { text: 'ينتهي اليوم', urgent: true };
+  if (days === 1) return { text: 'ينتهي غدًا', urgent: true };
+  return { text: days === 2 ? 'ينتهي بعد يومين' : `ينتهي بعد ${days} أيام`, urgent: false };
+}
+
 // ── the cart ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface CartOffers {

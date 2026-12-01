@@ -1,4 +1,4 @@
-import { Heart, Share2, Star } from 'lucide-react';
+import { Clock, Heart, Share2, Star } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWishlist } from '@/contexts/WishlistContext';
@@ -7,7 +7,7 @@ import { useBookStock } from '@/hooks/useBookStock';
 import { useDisplaySettings } from '@/hooks/useDisplaySettings';
 import { useStockVisibility } from '@/hooks/useStockVisibility';
 import { useLiveOffers } from '@/hooks/useOffers';
-import { buyGetLabel, buyGetOf } from '@/lib/offers';
+import { buyGetLabel, buyGetOf, endingSoon } from '@/lib/offers';
 import { discountText, isLowStock, isNewBook } from '@/lib/displaySettings';
 import { editionsLabel } from '@/lib/editions';
 import { lastCopiesBadge } from '@/lib/stockVisibility';
@@ -39,7 +39,10 @@ export default function ProductCard({
 
   const display = useDisplaySettings();
   // «اشتري 2 وخذ 1 مجانًا» (a percentage or amount offer already shows as the card's own discount)
-  const buyGet = buyGetOf(useLiveOffers().get(product.product_id));
+  const bookOffers = useLiveOffers().get(product.product_id);
+  const buyGet = buyGetOf(bookOffers);
+  // «ينتهي غدًا»: a book whose offer ends within three days says so (with the discount switch of the card's display settings)
+  const ending = endingSoon(bookOffers);
   const show = display.card.show;
   const wished = isInWishlist(product.id);
   const variantLabel = editionsLabel(product.variant_count);
@@ -186,6 +189,12 @@ export default function ProductCard({
 
         <h3 title={product.title}>{product.title}</h3>
         <p title={product.author}>{product.author}</p>
+
+        {ending && show.discount.web ? (
+          <p className={`book-card__ends${ending.urgent ? ' book-card__ends--urgent' : ''}`} data-testid="card-ends">
+            <Clock size={12} strokeWidth={2.4} aria-hidden="true" />{ending.text}
+          </p>
+        ) : null}
 
         {show.rating.web || (show.editions.web && variantLabel) ? (
           <div className="book-card__rating">
