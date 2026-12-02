@@ -14,19 +14,35 @@ const png = (p: string) => {
 };
 const PNG_SIGNATURE = '89504e470d0a1a0a';
 
-test('الشعار والزخرفة للإيميل: PNG حقيقي بالمقاسات المظبوطة، وخفيف', () => {
+test('النسخة الفاتحة: الشعار والزخرفة PNG شفاف بالمقاسات المظبوطة، وخفيف', () => {
+  // transparent on purpose: a white tile showed as a bright patch when Gmail turned the card dark (the lockup carries a thin white outline instead)
   const logo = png('public/branding/email-logo.png');
   expect(logo.signature).toBe(PNG_SIGNATURE);
   expect(logo.width).toBe(1080);
-  expect(logo.height).toBe(334);                     // the 960 px lockup (3213.6 × 850.26) centred on a white tile
-  expect(logo.colourType).toBe(2);                   // RGB with no transparency: on its own white tile it reads in a dark mode too
+  expect(logo.height).toBe(334);                     // the 960 px lockup (3213.6 × 850.26) centred, shown 270 wide
+  expect(logo.colourType).toBe(6);                   // RGBA
   expect(logo.bytes).toBeLessThan(120_000);
   const frieze = png('public/patterns/email-frieze.png');
   expect(frieze.signature).toBe(PNG_SIGNATURE);
   expect(frieze.width).toBe(1200);
   expect(frieze.height).toBe(60);
-  expect(frieze.colourType).toBe(2);
+  expect(frieze.colourType).toBe(6);
   expect(frieze.bytes).toBeLessThan(120_000);
+});
+
+test('النسخة الداكنة: الهيدر والشريط الكحليين PNG معتم بالمقاسات المظبوطة، وخفيف', () => {
+  const header = png('public/branding/email-header.png');
+  expect(header.signature).toBe(PNG_SIGNATURE);
+  expect(header.width).toBe(1200);
+  expect(header.height).toBe(340);                   // shown 600 wide: 170 high
+  expect(header.colourType).toBe(2);                 // RGB, no transparency: a picture on its own navy
+  expect(header.bytes).toBeLessThan(120_000);
+  const band = png('public/patterns/email-band.png');
+  expect(band.signature).toBe(PNG_SIGNATURE);
+  expect(band.width).toBe(1200);
+  expect(band.height).toBe(60);
+  expect(band.colourType).toBe(2);
+  expect(band.bytes).toBeLessThan(120_000);
 });
 
 test('خطوط الهوية اللي الإيميل بيحمّلها موجودة، وبتتقدّم بهيدر يسمح لصفحة تانية تقراها (معاينة اللوحة)', () => {
