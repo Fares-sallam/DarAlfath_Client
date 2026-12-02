@@ -31,6 +31,9 @@ export default function HeroShowcase() {
   const [visible, setVisible] = useState(true);
   const [paused, setPaused] = useState(false);
   const fadeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const suppressLinkClick = useRef(false);
+  const clickTimer = useRef<ReturnType<typeof setTimeout>>();
 
   const count = slides.length;
 
@@ -43,7 +46,25 @@ export default function HeroShowcase() {
     }, FADE_MS);
   };
 
-  useEffect(() => () => clearTimeout(fadeTimer.current), []);
+  useEffect(() => () => {
+    clearTimeout(fadeTimer.current);
+    clearTimeout(clickTimer.current);
+  }, []);
+
+  const handleTouchEnd = (event: React.TouchEvent) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start || count < 2) return;
+
+    const dx = event.changedTouches[0].clientX - start.x;
+    const dy = event.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy) * 1.2) return;
+
+    suppressLinkClick.current = true;
+    clearTimeout(clickTimer.current);
+    clickTimer.current = setTimeout(() => { suppressLinkClick.current = false; }, 500);
+    goTo((index + (dx > 0 ? -1 : 1) + count) % count);
+  };
 
   // Resets on every index change (manual or automatic) so a slide the
   // visitor just navigated to always gets its own full 10s on screen.
@@ -93,10 +114,28 @@ export default function HeroShowcase() {
   return (
     <div
       className="home-hero-panel"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse' && window.matchMedia('(hover: hover)').matches) setPaused(true);
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'mouse') setPaused(false);
+      }}
     >
-      <div className="home-hero-panel__stage">
+      <div
+        className="home-hero-panel__stage"
+        onTouchStart={(event) => {
+          touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+        }}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={() => { touchStart.current = null; }}
+        onClickCapture={(event) => {
+          if (suppressLinkClick.current && (event.target as Element).closest('a')) {
+            event.preventDefault();
+            event.stopPropagation();
+            suppressLinkClick.current = false;
+          }
+        }}
+      >
         {count > 1 && (
           <button
             type="button"

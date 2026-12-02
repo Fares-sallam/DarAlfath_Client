@@ -737,6 +737,7 @@ html.dark .book-card:focus-visible .book-card__cover {
   display: flex;
   align-items: center;
   justify-content: center;
+  touch-action: pan-y;
 }
 
 /* Not a card — no background, no shadow, no border. Just clips the
@@ -830,6 +831,10 @@ html.dark .home-hero-panel__img {
 
 @media (hover: hover) and (pointer: fine) {
   .home-hero-panel__nav { display: flex; }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .home-hero-panel__nav { display: flex; width: 34px; height: 34px; }
 }
 
 .home-hero-panel__dots {
