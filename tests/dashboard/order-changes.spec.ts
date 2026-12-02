@@ -1,9 +1,10 @@
 import { test, expect, type Page, type Route } from '../fixtures';
 import { signInAsFakeOwner } from '../support/fakeOwner';
 
-// «موافقات التغييرات»: what customers ask to change in a confirmed order. Pending ones first, approve or refuse (with a note the customer
-// sees), what was answered with what the customer then changed, what is closed; the sidebar counts the waiting ones. Hermetic: every
-// Supabase call is answered here, the answers are only recorded.
+// «موافقات الطلبات»: what customers ask to change in a confirmed order. It is a button inside «إدارة الطلبات» (no sidebar entry of its own):
+// pending ones first, approve or refuse (with a note the customer sees), what was answered with what the customer then changed, what is
+// closed; the button and the sidebar's «إدارة الطلبات» count the waiting ones. Hermetic: every Supabase call is answered here, the answers
+// are only recorded.
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -58,11 +59,17 @@ async function setUp(page: Page, opts: { rows?: unknown[]; failWith?: string } =
   return { rpcs };
 }
 
+async function openApprovals(page: Page) {
+  await page.goto('/orders');
+  await page.getByTestId('approvals-button').click();
+  await expect(page.getByTestId('order-approvals')).toBeVisible();
+}
+
 const card = (page: Page, orderId: string) => page.locator(`[data-testid="change-request"][data-order="${orderId}"]`);
 
-test('الصفحة بتفتح على المنتظر ردّك، والتبويبات بعدّادها، والعدّاد في القايمة الجانبية', async ({ page }) => {
+test('الموافقات بتفتح على المنتظر ردّك، والتبويبات بعدّادها، والعدّاد على «إدارة الطلبات» في القايمة', async ({ page }) => {
   await setUp(page);
-  await page.goto('/order-changes');
+  await openApprovals(page);
   await expect(page.getByTestId('change-list')).toBeVisible();
   await expect(page.getByTestId('change-request')).toHaveCount(2);
   await expect(page.getByTestId('change-tab-pending')).toContainText('(2)');
@@ -78,7 +85,7 @@ test('الصفحة بتفتح على المنتظر ردّك، والتبويب�
 
 test('الموافقة: بتسأل الأول، وبتبعت رقم الطلب وملاحظتك، والكارت بيتنقل لـ«اتوافق عليها»', async ({ page }) => {
   const { rpcs } = await setUp(page);
-  await page.goto('/order-changes');
+  await openApprovals(page);
   await expect(page.getByTestId('change-request')).toHaveCount(2);
 
   page.once('dialog', (d) => void d.dismiss());
@@ -97,7 +104,7 @@ test('الموافقة: بتسأل الأول، وبتبعت رقم الطلب �
 
 test('الرفض: بملاحظة (أو من غيرها)، وبيتسجّل ويروح لـ«اتقفلت» بسببه', async ({ page }) => {
   const { rpcs } = await setUp(page);
-  await page.goto('/order-changes');
+  await openApprovals(page);
   await card(page, 'ORD-P2').getByTestId('change-note').fill('الطلب اتجهّز');
   page.once('dialog', (d) => { expect(d.message()).toContain('هيوصل للعميل'); void d.accept(); });
   await card(page, 'ORD-P2').getByTestId('change-reject').click();
@@ -115,7 +122,7 @@ test('الرفض: بملاحظة (أو من غيرها)، وبيتسجّل وي�
 
 test('اللي اتوافق عليه: المهلة اللي فاضلة، واللي العميل غيّره (قبل وبعد والشحن)، واللي اتقفل بسببه', async ({ page }) => {
   await setUp(page);
-  await page.goto('/order-changes');
+  await openApprovals(page);
   await page.getByTestId('change-tab-answered').click();
   await expect(card(page, 'ORD-A1').getByTestId('change-live')).toContainText('متبقي');
   await expect(card(page, 'ORD-A1').getByTestId('change-approve')).toHaveCount(0);
@@ -136,29 +143,68 @@ test('اللي اتوافق عليه: المهلة اللي فاضلة، وال�
 
 test('لو مفيش طلبات: الصفحة بتقول كده، ومفيش عدّاد', async ({ page }) => {
   await setUp(page, { rows: [] });
-  await page.goto('/order-changes');
+  await openApprovals(page);
   await expect(page.getByTestId('change-empty')).toHaveText('مفيش طلبات تعديل مستنية ردّك.');
   await expect(page.getByTestId('pending-changes-badge')).toHaveCount(0);
 });
 
 test('لو الرد اترفض من السيرفر (الطلب خرج للشحن): بيقول ليه بالعربي', async ({ page }) => {
   await setUp(page, { failWith: 'ORDER_MOVED_ON' });
-  await page.goto('/order-changes');
+  await openApprovals(page);
   page.once('dialog', (d) => void d.accept());
   await card(page, 'ORD-P1').getByTestId('change-approve').click();
   await expect(page.getByText('حالة الطلب اتغيّرت (خرج للشحن أو اتلغى)، فمبقاش ينفع نوافق.')).toBeVisible();
   await expect(card(page, 'ORD-P1')).toBeVisible();
 });
 
-test('الشريط الجانبي: «موافقات التغييرات» بعد «إدارة الطلبات» وبنفس قفلها', async ({ page }) => {
+test('الشريط الجانبي: مفيش بند «موافقات التغييرات» لوحده، وعدّاد المنتظر ظاهر على «إدارة الطلبات»', async ({ page }) => {
   await setUp(page);
-  await page.goto('/order-changes');
-  await expect(page.getByTestId('nav-lock-order-changes')).toBeAttached();
-  const items = page.locator('nav a.nav-item');
-  const labels = await items.allTextContents();
-  const orders = labels.findIndex((l) => l.includes('إدارة الطلبات'));
-  const changes = labels.findIndex((l) => l.includes('موافقات التغييرات'));
-  expect(changes).toBe(orders + 1);
-  await expect(page.getByTestId('nav-lock-order-changes')).toHaveAttribute('data-locked', 'false');
+  await page.goto('/orders');
+  const labels = await page.locator('nav a.nav-item').allTextContents();
+  expect(labels.some((l) => l.includes('موافقات'))).toBe(false);
+  await expect(page.locator('a[href="/order-changes"]')).toHaveCount(0);
+  await expect(page.getByTestId('nav-lock-order-changes')).toHaveCount(0);
+  const ordersLink = page.locator('nav a.nav-item', { hasText: 'إدارة الطلبات' });
+  await expect(ordersLink.getByTestId('pending-changes-badge')).toHaveText('2');
+  await expect(page.getByTestId('nav-lock-orders')).toHaveAttribute('data-locked', 'false');
   await expect(page.getByTestId('books-tabs')).toHaveCount(0);
+});
+
+test('الزرار «موافقات الطلبات» جوه صفحة الطلبات بعدّاد المنتظر', async ({ page }) => {
+  await setUp(page);
+  await page.goto('/orders');
+  await expect(page.getByTestId('approvals-button')).toContainText('موافقات الطلبات');
+  await expect(page.getByTestId('approvals-button-badge')).toHaveText('2');
+});
+
+test('من غير طلبات منتظرة: الزرار موجود من غير عدّاد', async ({ page }) => {
+  await setUp(page, { rows: [] });
+  await page.goto('/orders');
+  await expect(page.getByTestId('approvals-button')).toBeVisible();
+  await expect(page.getByTestId('approvals-button-badge')).toHaveCount(0);
+});
+
+test('الزرار بيفتح الموافقات في نفس الصفحة (?view=approvals) وزرار «كل الطلبات» بيرجّع قايمة الطلبات', async ({ page }) => {
+  await setUp(page);
+  await page.goto('/orders');
+  await page.getByTestId('approvals-button').click();
+  await expect(page).toHaveURL(/\/orders\?view=approvals$/);
+  await expect(page.getByRole('main').getByRole('heading', { name: 'موافقات الطلبات' })).toBeVisible();
+  await expect(page.getByTestId('change-request')).toHaveCount(2);
+
+  await page.getByTestId('approvals-back').click();
+  await expect(page).toHaveURL(/\/orders$/);
+  await expect(page.getByTestId('order-approvals')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('heading', { name: 'إدارة الطلبات' })).toBeVisible();
+});
+
+test('الرابط المباشر /orders?view=approvals والرابط القديم /order-changes: الاتنين بيفتحوا الموافقات', async ({ page }) => {
+  await setUp(page);
+  await page.goto('/orders?view=approvals');
+  await expect(page.getByTestId('order-approvals')).toBeVisible();
+  await expect(page.getByTestId('change-request')).toHaveCount(2);
+
+  await page.goto('/order-changes');
+  await expect(page).toHaveURL(/\/orders\?view=approvals$/);
+  await expect(page.getByTestId('order-approvals')).toBeVisible();
 });
