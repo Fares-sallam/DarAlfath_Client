@@ -22,6 +22,7 @@ import {
 import { editOrderDelivery, quoteShipping, requestOrderChange, withdrawOrderChange, type ShippingQuote } from '@/lib/orderChangeApi';
 import { showToast } from '@/lib/toast';
 import type { StorefrontOrder } from '@/lib/storefrontOrders';
+import SupportIcon from '@/components/SupportIcon';
 
 /** A modal form: Escape and the backdrop close it, the page behind does not scroll, focus goes to its first field and back. */
 function Dialog({ title, testId, onClose, children }: { title: string; testId: string; onClose: () => void; children: ReactNode }) {
@@ -283,11 +284,11 @@ export default function OrderChangePanel({ order, caps, currency }: { order: Sto
         {caps.cancel_by_contact && (
           waLink ? (
             <a className="ghost-button oc-btn oc-btn--cancel" href={waLink} target="_blank" rel="noopener noreferrer" data-testid="order-cancel-contact">
-              {CANCEL_CONTACT_LABEL}
+              <SupportIcon size={22} /> <span>{CANCEL_CONTACT_LABEL}</span>
             </a>
           ) : (
             <Link className="ghost-button oc-btn oc-btn--cancel" to="/contact" data-testid="order-cancel-contact">
-              {CANCEL_CONTACT_LABEL}
+              <SupportIcon size={22} /> <span>{CANCEL_CONTACT_LABEL}</span>
             </Link>
           )
         )}

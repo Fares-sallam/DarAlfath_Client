@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page, type Route } from '../fixtures';
 import { storefrontStorageKey } from '../support/session';
 
 // «تعديل الطلب»: under each of the customer's orders, what the server says he may do. Edit it himself (جديد), ask first (قيد المراجعة / تم التأكيد),
-// locked once shipping starts, a paid-online order says to contact us, and «🎧 للإلغاء تواصل معنا» opens WhatsApp until shipping starts.
+// locked once shipping starts, a paid-online order says to contact us, and «للإلغاء تواصل معنا» (with the person-with-a-headset symbol) opens WhatsApp until shipping starts.
 // Hermetic: the account, the orders and the server's functions are answered here, nothing is written.
 
 const json = (route: Route, body: unknown, status = 200) =>
@@ -137,7 +137,7 @@ test('المنطق: القراءة الآمنة، الأخطاء بالعربي�
   expect(r.left).toEqual([null, 'دقيقة', '30 دقيقة', 'ساعة', 'ساعتين', '22 ساعة', '23 ساعة', null]);
   expect(r.notices).toEqual(['طلب التعديل قيد المراجعة', 'تمت الموافقة على التعديل', 'تعذّرت الموافقة على التعديل', 'تم تعديل طلبك', null]);
   expect(r.expired).toBe('انتهت مهلة التعديل');
-  expect(r.label).toBe('🎧 للإلغاء تواصل معنا');
+  expect(r.label).toBe('للإلغاء تواصل معنا');
   expect(decodeURIComponent(r.wa[0]!)).toBe('https://wa.me/201010848033?text=مرحبا ORD-1');
   expect(decodeURIComponent(r.wa[1]!)).toBe('https://wa.me/201010848033?text=جديد');
   expect(decodeURIComponent(r.wa[2]!)).toBe('https://api.whatsapp.com/send?phone=201010848033&text=x y');
@@ -180,12 +180,13 @@ test('الأزرار حسب حالة الطلب: كل واحد بيشوف الل
   await expect(panel('ORD-DONE')).toHaveCount(0);
 });
 
-test('«🎧 للإلغاء تواصل معنا» بيفتح واتساب برسالة فيها رقم الطلب، ومفيش زرار إلغاء بيلغي', async ({ page }) => {
+test('«للإلغاء تواصل معنا» (برمز الشخص اللابس سماعة) بيفتح واتساب برسالة فيها رقم الطلب، ومفيش زرار إلغاء بيلغي', async ({ page }) => {
   await setUp(page);
   await open(page);
   for (const id of ['ORD-NEW', 'ORD-ASK', 'ORD-WAIT', 'ORD-OK', 'ORD-NO', 'ORD-PAID']) {
     const link = card(page, id).getByTestId('order-cancel-contact');
-    await expect(link).toHaveText('🎧 للإلغاء تواصل معنا');
+    await expect(link).toHaveText('للإلغاء تواصل معنا');
+    await expect(link.getByTestId('support-icon')).toBeVisible();
     const href = (await link.getAttribute('href'))!;
     expect(href.startsWith('https://wa.me/201010848033?text=')).toBe(true);
     expect(decodeURIComponent(href)).toContain(`الطلب رقم ${id}`);

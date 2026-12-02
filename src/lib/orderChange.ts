@@ -232,8 +232,11 @@ export function requestNotice(req: ChangeRequestView | null, now: number = Date.
 
 /* ── «للإلغاء تواصل معنا» ──────────────────────────────────────────────────── */
 
-/** The button's words: the customer-service headset and the sentence the owner chose. */
-export const CANCEL_CONTACT_LABEL = '🎧 للإلغاء تواصل معنا';
+/**
+ * The button's words (the sentence the owner chose). The customer-service symbol, a person wearing a headset, is drawn before it by each
+ * client: the website draws its own SVG (components/SupportIcon), the app uses MaterialCommunityIcons `face-agent`.
+ */
+export const CANCEL_CONTACT_LABEL = 'للإلغاء تواصل معنا';
 
 /** The message WhatsApp opens with. */
 export const cancelMessage = (orderId: string): string => `السلام عليكم، عايز ألغي الطلب رقم ${orderId}`;
