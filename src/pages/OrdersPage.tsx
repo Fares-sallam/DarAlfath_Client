@@ -3,6 +3,8 @@ import { CheckCircle2, Circle, CircleDot, ClipboardList, PackageCheck, ReceiptTe
 import { OrnamentDivider } from '@/components/Ornament';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCustomerOrders } from '@/hooks/useCustomerOrders';
+import { useOrderCaps } from '@/hooks/useOrderCaps';
+import OrderChangePanel from '@/components/OrderChangePanel';
 import { formatMoney } from '@/hooks/useStorefront';
 import { formatStorefrontOrderDate } from '@/lib/storefrontOrders';
 import { usePrivateSeo } from '@/hooks/useSeo';
@@ -101,6 +103,7 @@ export default function OrdersPage() {
   usePrivateSeo('طلباتي', '/account/orders');
   const { user } = useAuth();
   const { data: orders = [], isLoading, isError, error } = useCustomerOrders();
+  const { data: caps } = useOrderCaps(orders.map((o) => o.id));
 
   return (
     <div className="page-sections">
@@ -197,6 +200,9 @@ export default function OrdersPage() {
                       </Link>
                     ))}
                   </div>
+
+                  {/* ── تعديل الطلب / للإلغاء تواصل معنا ─────────── */}
+                  <OrderChangePanel order={order} caps={caps?.[order.id]} currency={currency} />
 
                 </article>
               );

@@ -21,6 +21,7 @@ import './styles-appearance.css';   // ✦ What the dashboard decides: pattern s
 import './styles-display.css';      // ✦ Display details: book card flags, books per row, footer columns (chosen in the dashboard)
 import './styles-tile.css';         // ✦ The e-library tile: colours, font, shape and alignment chosen in the dashboard
 import './styles-offers.css';       // ✦ The offers strip on the home page and the offers page
+import './styles-order-change.css'; // ✦ Under an order: edit it, ask to edit it, or reach us to cancel
 import './styles-node-page.css';    // ✦ Series / section pages: welcome text, video and strips of books
 import './styles-menu-tree.css';    // ✦ Top menu from the dashboard's display map: nested menus
 import { isStorePath, STORE_BASE_PATH } from '@/lib/storePaths';

@@ -1,0 +1,125 @@
+/* ── Under an order: edit it, ask to edit it, or reach us to cancel; and the two forms that open from it ── */
+.oc {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.oc-notice {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.oc-notice b { font-weight: 800; }
+.oc-notice span { color: var(--muted); font-size: 13px; }
+.oc-notice--wait { background: color-mix(in oklab, #f59e0b 14%, var(--surface)); border-color: color-mix(in oklab, #f59e0b 45%, var(--line)); }
+.oc-notice--ok   { background: color-mix(in oklab, #10b981 14%, var(--surface)); border-color: color-mix(in oklab, #10b981 45%, var(--line)); }
+.oc-notice--no   { background: color-mix(in oklab, #ef4444 11%, var(--surface)); border-color: color-mix(in oklab, #ef4444 40%, var(--line)); }
+.oc-notice--done { background: color-mix(in oklab, var(--gold) 14%, var(--surface)); border-color: color-mix(in oklab, var(--gold) 40%, var(--line)); }
+
+.oc-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.oc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 16px;
+  font-size: 14px;
+  text-decoration: none;
+}
+.oc-btn[disabled] { opacity: 0.55; cursor: not-allowed; }
+.oc-btn--cancel { margin-inline-start: auto; }
+.oc-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+
+/* the forms */
+.oc-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow: auto;
+  background: rgba(0, 16, 42, 0.55);
+  backdrop-filter: blur(3px);
+}
+.oc-dialog {
+  width: min(580px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+}
+.oc-dialog__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.oc-dialog__head h3 { margin: 0; font-size: 18px; line-height: 1.4; }
+.oc-close {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.oc-close:hover { background: color-mix(in oklab, var(--text) 8%, transparent); color: var(--text); }
+.oc-form { display: grid; gap: 14px; }
+.oc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.oc-form .checkout-field input,
+.oc-form .checkout-field textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+}
+.oc-form .checkout-field textarea { min-height: 96px; resize: vertical; }
+html.dark .oc-form .checkout-field input,
+html.dark .oc-form .checkout-field textarea,
+html.dark .oc-form .checkout-field select { background: var(--surface-2, #00254f); color: var(--text); }
+.oc-hint { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.7; }
+.oc-counter { color: var(--muted); font-size: 12px; justify-self: end; }
+.oc-field-error { color: var(--price-was, #c2410c); font-size: 12.5px; font-weight: 700; }
+.oc-quote {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--gold) 14%, var(--surface));
+  font-size: 14px;
+  line-height: 1.7;
+}
+.oc-error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: color-mix(in oklab, #ef4444 12%, var(--surface));
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+}
+.oc-dialog__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.oc-dialog__actions .primary-button { min-height: 44px; padding-inline: 22px; }
+.oc-spin { animation: oc-spin 0.9s linear infinite; }
+@keyframes oc-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .oc-spin { animation: none; } }
+@media (max-width: 560px) {
+  .oc-grid { grid-template-columns: 1fr; }
+  .oc-btn--cancel { margin-inline-start: 0; }
+  .oc-actions .oc-btn { flex: 1 1 100%; justify-content: center; }
+}
