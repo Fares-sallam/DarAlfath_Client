@@ -4,6 +4,7 @@ import StoreLayout from '@/components/StoreLayout';
 import HomePage from '@/pages/HomePage';
 import BooksPage from '@/pages/BooksPage';
 import CategoriesPage from '@/pages/CategoriesPage';
+import DepartmentsPage from '@/pages/DepartmentsPage';
 import BookDetailsPage from '@/pages/BookDetailsPage';
 import WishlistPage from '@/pages/WishlistPage';
 import CartPage from '@/pages/CartPage';
@@ -45,6 +46,7 @@ export default function App({ mode }: { mode: 'store' | 'links' }) {
         <Route path="offers" element={<OffersPage />} />
         <Route path="unsubscribe-cart" element={<CartReminderUnsubscribePage />} />
         <Route path="categories" element={<CategoriesPage />} />
+        <Route path="departments" element={<DepartmentsPage />} />
         <Route path="book/:productId" element={<BookDetailsPage />} />
         <Route path="wishlist" element={<WishlistPage />} />
         <Route path="cart" element={<CartPage />} />

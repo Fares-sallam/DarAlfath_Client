@@ -228,6 +228,27 @@ html.dark .page-cursor-light {
   overflow: hidden;
 }
 
+.departments-page {
+  width: min(100%, 1100px);
+  margin-inline: auto;
+}
+
+.departments-page__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(16px, 2.5vw, 28px);
+}
+
+.departments-page__status { color: var(--muted); }
+
+@media (max-width: 850px) {
+  .departments-page__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .departments-page__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* ── Ornament divider ─────────────────────────────────────────────── */
 
 .ornament-divider {

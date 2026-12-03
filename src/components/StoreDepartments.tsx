@@ -45,12 +45,12 @@ function DepartmentCard({ card }: { card: Card }) {
   );
 }
 
-export default function StoreDepartments({ title = 'أقسام المتجر', blockKey }: { title?: string; blockKey?: string }) {
+export default function StoreDepartments({ title = 'أقسام المتجر', blockKey, layout = 'rail' }: { title?: string; blockKey?: string; layout?: 'rail' | 'grid' }) {
   const tree = useWebTree();
   const { data: saved, isLoading: loadingCards } = useDepartmentCards();
   const draft = useDepartmentsPreview();
   const ids = draft?.ids ?? saved ?? null;
-  const { data: legacySeries = [] } = useSeries({ enabled: !tree.loading && !tree.hasTree });
+  const { data: legacySeries = [], isLoading: loadingSeries } = useSeries({ enabled: !tree.loading && !tree.hasTree });
 
   let cards: Card[];
   if (tree.hasTree && ids) {
@@ -75,18 +75,30 @@ export default function StoreDepartments({ title = 'أقسام المتجر', bl
   // returns null below when empty — a ref that never gets attached is fine.
   const ref = useReveal<HTMLElement>();
 
-  if (cards.length === 0) return null;
+  if (layout === 'rail' && cards.length === 0) return null;
+
+  const loading = tree.loading || (tree.hasTree ? loadingCards && !draft : loadingSeries);
 
   return (
-    <section ref={ref} className="reveal store-departments" data-block-key={blockKey}>
-      <SectionHeader title={title} href="/books" linkLabel="الكل" />
-      <ScrollRail ariaLabel={title} className="store-departments__rail">
-        {cards.map((card) => (
-          <div className="store-departments__item" key={card.id}>
-            <DepartmentCard card={card} />
+    <section ref={ref} className={`reveal store-departments${layout === 'grid' ? ' departments-page' : ''}`} data-block-key={blockKey}>
+      <SectionHeader title={title} href={layout === 'rail' ? '/departments' : undefined} linkLabel="عرض الكل" as={layout === 'grid' ? 'h1' : 'h2'} />
+      {layout === 'grid' ? (
+        cards.length > 0 ? (
+          <div className="departments-page__grid">
+            {cards.map((card) => <DepartmentCard card={card} key={card.id} />)}
           </div>
-        ))}
-      </ScrollRail>
+        ) : (
+          <p className="departments-page__status">{loading ? 'جارٍ تحميل الأقسام...' : 'لا توجد أقسام متاحة حالياً.'}</p>
+        )
+      ) : (
+        <ScrollRail ariaLabel={title} className="store-departments__rail">
+          {cards.map((card) => (
+            <div className="store-departments__item" key={card.id}>
+              <DepartmentCard card={card} />
+            </div>
+          ))}
+        </ScrollRail>
+      )}
     </section>
   );
 }
