@@ -217,6 +217,14 @@ export function itemListLd(origin: string, name: string, books: { id: string; ti
   };
 }
 
+/** Where a node of the catalog tree lives on the site: a category by its name in the address, a series or a section by id. */
+export function nodePagePath(node: { id: string; type: string; slug?: string | null }): string | null {
+  if ((node.type === 'category' || node.type === 'collection') && node.slug) return `/store/books?category=${encodeURIComponent(node.slug)}`;
+  if (node.type === 'series') return `/store/books?series=${encodeURIComponent(node.id)}`;
+  if (node.type === 'section') return `/store/books?node=${encodeURIComponent(node.id)}`;
+  return null;
+}
+
 /* ── A list of books: all of them, or one category / series ──────── */
 
 export function booksListSeo(
@@ -227,6 +235,8 @@ export function booksListSeo(
     nodeId?: string | null; nodeName?: string | null;
     /** What the dashboard wrote for the page's search-result title and description (they replace the standard ones). */
     seoTitle?: string | null; seoDescription?: string | null;
+    /** The page's own description (written in the dashboard) and a few of its books' titles: what the description falls back to. */
+    nodeDescription?: string | null; sampleTitles?: string[];
     searched?: boolean;
   },
 ): Seo {
@@ -240,12 +250,17 @@ export function booksListSeo(
       : `/store/books?node=${encodeURIComponent(opts.nodeId ?? '')}`;
   const ownTitle = opts.seoTitle?.trim();
   const ownDescription = opts.seoDescription?.trim();
+  const titles = (opts.sampleTitles ?? []).map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 3);
   return {
     ...base,
     title: ownTitle ? titleFor(ownTitle) : titleFor(name.trim()),
     description: ownDescription
       ? shorten(ownDescription)
-      : shorten(`كتب «${name.trim()}» من دار الفتح للنشر والتوزيع: تصفّح الإصدارات بنسخها الورقية والرقمية وأسعارها.`),
+      : opts.nodeDescription?.trim()
+        ? shorten(opts.nodeDescription)
+        : titles.length > 0
+          ? shorten(`كتب «${name.trim()}» من دار الفتح للنشر والتوزيع: ${titles.join('، ')} وغيرها، مع الأسعار والتوفر.`)
+          : shorten(`كتب «${name.trim()}» من دار الفتح للنشر والتوزيع: تصفّح الإصدارات بنسخها الورقية والرقمية وأسعارها.`),
     path,
     noindex: opts.searched || undefined,
     jsonLd: [breadcrumbLd(origin, [{ name: 'المتجر', path: '/store' }, { name: 'الكتب', path: '/store/books' }, { name: name.trim(), path }])],
@@ -376,13 +391,14 @@ export interface CatalogPreviewCategory {
 export function catalogInitialHtml(
   kind: 'home' | 'books' | 'categories',
   origin: string,
-  options: { books?: CatalogPreviewBook[]; categories?: CatalogPreviewCategory[]; categoryName?: string | null; ebooksOnly?: boolean } = {},
+  options: { books?: CatalogPreviewBook[]; categories?: CatalogPreviewCategory[]; categoryName?: string | null; ebooksOnly?: boolean; intro?: string | null; children?: { name: string; path: string }[] } = {},
 ): string {
   const heading = kind === 'home' ? SITE_NAME : kind === 'categories' ? 'التصنيفات' : options.ebooksOnly ? 'الكتب الإلكترونية' : options.categoryName || 'كل الكتب';
   const bookLinks = options.books?.map((book) => {
     const url = escapeHtml(absoluteUrl(origin, `/store/book/${encodeURIComponent(book.id)}`));
     return `<li><a href="${url}">${escapeHtml(book.title)}</a>${book.author?.trim() ? ` — ${escapeHtml(book.author.trim())}` : ''}</li>`;
   }).join('') || '';
+  const childLinks = options.children?.map((child) => `<li><a href="${escapeHtml(absoluteUrl(origin, child.path))}">${escapeHtml(child.name)}</a></li>`).join('') || '';
   const categoryLinks = options.categories?.map((category) => {
     const url = escapeHtml(absoluteUrl(origin, `/store/books?category=${encodeURIComponent(category.slug)}`));
     return `<li><a href="${url}">${escapeHtml(category.name)}</a></li>`;
@@ -390,8 +406,9 @@ export function catalogInitialHtml(
 
   return `<main lang="ar" dir="rtl" style="max-width:900px;margin:2rem auto;padding:1rem;line-height:1.8">
     <h1>${escapeHtml(heading)}</h1>
-    <p>${options.ebooksOnly ? escapeHtml(STATIC_SEO.ebooks.description) : kind === 'home' ? escapeHtml(DEFAULT_DESCRIPTION) : kind === 'categories' ? 'تصفح تصنيفات كتب دار الفتح للنشر والتوزيع.' : `تصفح ${escapeHtml(heading)} من دار الفتح للنشر والتوزيع.`}</p>
+    <p>${options.intro?.trim() ? escapeHtml(options.intro.trim()) : options.ebooksOnly ? escapeHtml(STATIC_SEO.ebooks.description) : kind === 'home' ? escapeHtml(DEFAULT_DESCRIPTION) : kind === 'categories' ? 'تصفح تصنيفات كتب دار الفتح للنشر والتوزيع.' : `تصفح ${escapeHtml(heading)} من دار الفتح للنشر والتوزيع.`}</p>
     <nav aria-label="روابط المتجر"><a href="${escapeHtml(absoluteUrl(origin, '/store'))}">الرئيسية</a> · <a href="${escapeHtml(absoluteUrl(origin, '/store/books'))}">كل الكتب</a> · <a href="${escapeHtml(absoluteUrl(origin, '/store/books?ebook=1'))}">الكتب الإلكترونية</a> · <a href="${escapeHtml(absoluteUrl(origin, '/store/categories'))}">التصنيفات</a></nav>
+    ${childLinks ? `<section><h2>داخل ${escapeHtml(heading)}</h2><ul>${childLinks}</ul></section>` : ''}
     ${categoryLinks ? `<section><h2>التصنيفات</h2><ul>${categoryLinks}</ul></section>` : ''}
     ${bookLinks ? `<section><h2>من كتب دار الفتح</h2><ul>${bookLinks}</ul></section>` : ''}
   </main>`;
@@ -489,7 +506,7 @@ export function robotsTxt(origin: string, host: string): string {
 /* ── llms.txt: the store explained for AI assistants ─────────────── */
 
 export interface LlmsBook { id: string; title: string; author?: string | null; category?: string | null; ebook?: boolean }
-export interface LlmsGroup { name: string; path: string }
+export interface LlmsGroup { name: string; path: string; description?: string | null; books?: LlmsBook[] }
 
 /** Plain Markdown the way llms.txt asks: who we are, what to trust, where things are, then every book as a link. */
 export function llmsTxt(origin: string, data: { books: LlmsBook[]; groups: LlmsGroup[] }): string {
@@ -518,7 +535,12 @@ export function llmsTxt(origin: string, data: { books: LlmsBook[]; groups: LlmsG
   ];
   if (data.groups.length) {
     lines.push('## تصنيفات وسلاسل الكتب');
-    for (const g of data.groups) lines.push(`- [${clean(g.name)}](${link(g.path)})`);
+    lines.push('كل تصنيف أو سلسلة أو قسم فيه الكتب التي تندرج تحته، فاستخدمها للإجابة عن أسئلة مثل «كتب لتعلم التجويد» أو «قصص الأنبياء للأطفال» أو «كتب النحو» أو «تعلم الإنجليزية للأطفال».', '');
+    for (const g of data.groups) {
+      const description = g.description ? clean(g.description) : '';
+      lines.push(`- [${clean(g.name)}](${link(g.path)})${description ? `: ${description}` : ''}`);
+      for (const b of g.books ?? []) lines.push(`  - [${clean(b.title)}](${link(`/store/book/${b.id}`)})${b.author ? `: ${clean(b.author)}` : ''}`);
+    }
     lines.push('');
   }
   const entry = (b: LlmsBook) => {

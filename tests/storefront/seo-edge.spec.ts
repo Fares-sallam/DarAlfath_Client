@@ -347,6 +347,73 @@ test('الكتب الإلكترونية: صفحتها وllms.txt والـsitemap
   }
 });
 
+test('المواضيع: صفحة السلسلة أو التصنيف فيها كتبها كلها (وكتب اللي تحتها)، ووصفها، والصفحات اللي تحتها؛ وllms.txt بيجمّع الكتب تحت كل موضوع', async () => {
+  const SERIES = '0b617ab5-2d5a-4915-82bb-0f911a2ca678';
+  const CHILD = '3c3c3c3c-2222-4333-8444-555555555555';
+  const SECTION = '4d4d4d4d-2222-4333-8444-555555555555';
+  const nodes = [
+    { id: SERIES, parent_id: null, type: 'series', slug: null, name_ar: 'سلسلة قصص الأنبياء', description_ar: 'قصص الأنبياء للأطفال بأسلوب تربوي مبسط.', seo_title: null, seo_description: null },
+    { id: CHILD, parent_id: SERIES, type: 'category', slug: 'قصص-الأنبياء', name_ar: 'قصص الأنبياء', description_ar: null, seo_title: null, seo_description: null },
+    { id: SECTION, parent_id: null, type: 'section', slug: 'قسم', name_ar: 'القصص والموسوعات', description_ar: null, seo_title: null, seo_description: null },
+  ];
+  const productNodes = [{ product_id: ID, node_id: CHILD }, { product_id: OTHER_ID, node_id: SERIES }, { product_id: ID, node_id: SECTION }];
+  const catalog = [BOOK, { ...BOOK, product_id: OTHER_ID, title: 'كتاب ثاني', author: null }];
+
+  let world = mockWorld({ catalog_nodes: nodes, product_nodes: productNodes, products_public_catalog: catalog });
+  try {
+    const html = await (await pageHandler(request(`/api/page?kind=books&series=${SERIES}`))).text();
+    // the books under the series and under its sub-pages are asked for together
+    expect(world.queries.join(' ')).toContain(`product_nodes?select=product_id&node_id=in.(${SERIES},${CHILD})`);
+    expect(world.queries.join(' ')).toContain(`product_id=in.(${ID},${OTHER_ID})`);
+    expect(html).toContain(`<a href="https://darolfath.com/store/book/${ID}">${BOOK.title}</a>`);
+    // the page's own words come first, then the pages under it
+    expect(html).toContain('<p>قصص الأنبياء للأطفال بأسلوب تربوي مبسط.</p>');
+    expect(meta(html, 'name', 'description')).toBe('قصص الأنبياء للأطفال بأسلوب تربوي مبسط.');
+    expect(html).toContain(`<a href="https://darolfath.com/store/books?category=${encodeURIComponent('قصص-الأنبياء')}">قصص الأنبياء</a>`);
+    expect(jsonLd(html).some((d) => d['@type'] === 'ItemList')).toBe(true);
+    // a search on it stays a plain app page
+    const searched = await (await pageHandler(request(`/api/page?kind=books&series=${SERIES}&q=x`))).text();
+    expect(searched).toContain('<div id="root"></div>');
+  } finally {
+    world.restore();
+  }
+
+  // no description written: the description names the books instead of a generic sentence
+  world = mockWorld({ catalog_nodes: [{ ...nodes[0], description_ar: null }, nodes[1]], product_nodes: productNodes, products_public_catalog: catalog });
+  try {
+    const html = await (await pageHandler(request(`/api/page?kind=books&series=${SERIES}`))).text();
+    expect(meta(html, 'name', 'description')).toContain(BOOK.title.slice(0, 12));
+    expect(meta(html, 'name', 'description')).toContain('كتب «سلسلة قصص الأنبياء»');
+  } finally {
+    world.restore();
+  }
+
+  // the tree can't be read: the page goes without a list, as before
+  world = mockWorld({ catalog_nodes: [nodes[0]], product_nodes: 'fail', products_public_catalog: catalog });
+  try {
+    const response = await pageHandler(request(`/api/page?kind=books&series=${SERIES}`));
+    expect(response.status).toBe(200);
+    expect(await response.text()).not.toContain('<ul>');
+  } finally {
+    world.restore();
+  }
+
+  // llms.txt: the books under each topic, a section only points to its pages
+  world = mockWorld({ catalog_nodes: nodes, product_nodes: productNodes, products_public_catalog: catalog, product_variants_public: [] });
+  try {
+    const text = await (await llmsHandler(request('/api/llms', 'darolfath.com'))).text();
+    const group = text.split('\n');
+    const at = group.findIndex((l) => l.startsWith('- [سلسلة قصص الأنبياء]'));
+    expect(group[at]).toContain(': قصص الأنبياء للأطفال بأسلوب تربوي مبسط.');
+    expect(group[at + 1]).toContain(`  - [${BOOK.title}](https://darolfath.com/store/book/${ID}): ${BOOK.author}`);
+    const sectionAt = group.findIndex((l) => l.startsWith('- [القصص والموسوعات]'));
+    expect(group[sectionAt + 1].startsWith('  - ')).toBe(false);
+    expect(text).toContain('كتب لتعلم التجويد');
+  } finally {
+    world.restore();
+  }
+});
+
 test('GEO: robots.txt يسمح صراحة لزواحف الـAI والبحث ويقفل السلة والدفع والحساب', async () => {
   const open = await robotsHandler(request('/robots.txt', 'darolfath.com')).text();
   for (const bot of ['OAI-SearchBot', 'GPTBot', 'ChatGPT-User', 'PerplexityBot', 'Google-Extended', 'ClaudeBot', 'Bingbot']) expect(open).toContain(`User-agent: ${bot}\nAllow: /`);

@@ -5,7 +5,7 @@
  *
  * Anything that goes wrong falls back to the plain app HTML, so a page never breaks because of this.
  */
-import { booksListSeo, bookSeo, catalogInitialHtml, itemListLd, injectBookInitialHtml, injectInitialHtml, injectSeo, linksPageSeo, staticSeo, titleFor, type CatalogPreviewBook, type CatalogPreviewCategory, type LinksPageSeoSource, type Seo, type SeoBook } from '../src/lib/seo';
+import { booksListSeo, bookSeo, catalogInitialHtml, itemListLd, injectBookInitialHtml, injectInitialHtml, injectSeo, linksPageSeo, nodePagePath, staticSeo, titleFor, type CatalogPreviewBook, type CatalogPreviewCategory, type LinksPageSeoSource, type Seo, type SeoBook } from '../src/lib/seo';
 import { APP_SHELL, LEGACY_APP_SHELL, UUID, rest, safeFilterValue, siteOrigin } from './_shared';
 
 export const config = { runtime: 'edge' };
@@ -62,11 +62,11 @@ async function loadBook(id: string): Promise<SeoBook | null | undefined> {
 /** A book that doesn't exist: titled as such, kept out of search results, no structured data. */
 const notFound = (origin: string): Seo => ({ ...staticSeo('home', origin), title: titleFor('الكتاب غير موجود'), path: '/books', noindex: true, jsonLd: undefined });
 
-async function catalogPreview(category?: string | null, onlyIds?: string[]): Promise<CatalogPreviewBook[]> {
+async function catalogPreview(category?: string | null, onlyIds?: string[], limit = 36): Promise<CatalogPreviewBook[]> {
   if (onlyIds && onlyIds.length === 0) return [];
   const filter = (category ? `&category_slug=eq.${encodeURIComponent(category)}` : '') + (onlyIds ? `&product_id=in.(${onlyIds.join(',')})` : '');
   const rows = await rest<{ product_id: string; title: string; author: string | null }>(
-    `products_public_catalog?select=product_id,title,author&country_code=eq.EG${filter}&order=title.asc&limit=36`, 1500,
+    `products_public_catalog?select=product_id,title,author&country_code=eq.EG${filter}&order=title.asc&limit=${limit}`, 1500,
   );
   return (rows ?? [])
     .filter((row) => UUID.test(row.product_id) && typeof row.title === 'string' && row.title.trim())
@@ -78,6 +78,31 @@ async function ebookIds(): Promise<string[] | null> {
   const rows = await rest<{ product_id: string }>('product_variants_public?select=product_id&is_digital=eq.true&is_available=eq.true&country_code=eq.EG&limit=500', 1500);
   if (rows === null) return null;
   return [...new Set(rows.map((r) => r.product_id).filter((id) => UUID.test(id)))].slice(0, 36);
+}
+
+/**
+ * A page of the catalog tree: the books under it (itself and everything below it) and the pages directly below it.
+ * Null when the tree can't be read: the page then simply goes without a list.
+ */
+async function subtree(rootId: string): Promise<{ bookIds: string[]; children: { name: string; path: string }[] } | null> {
+  if (!UUID.test(rootId)) return null;
+  const nodes = await rest<{ id: string; parent_id: string | null; type: string; slug: string | null; name_ar: string }>(
+    'catalog_nodes?select=id,parent_id,type,slug,name_ar&show_web=eq.true&order=sort_web.asc&limit=1000', 1500,
+  );
+  if (!nodes) return null;
+  const below = new Set<string>([rootId]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const n of nodes) if (n.parent_id && below.has(n.parent_id) && !below.has(n.id)) { below.add(n.id); grew = true; }
+  }
+  const ids = [...below].filter((id) => UUID.test(id)).slice(0, 60);
+  const rows = await rest<{ product_id: string }>(`product_nodes?select=product_id&node_id=in.(${ids.join(',')})&limit=1000`, 1500);
+  if (!rows) return null;
+  const children = nodes
+    .filter((n) => n.parent_id === rootId && n.name_ar?.trim())
+    .map((n) => ({ name: n.name_ar.trim(), path: nodePagePath(n) }))
+    .filter((c): c is { name: string; path: string } => c.path !== null);
+  return { bookIds: [...new Set(rows.map((r) => r.product_id).filter((id) => UUID.test(id)))].slice(0, 60), children };
 }
 
 async function categoryPreview(): Promise<CatalogPreviewCategory[]> {
@@ -121,8 +146,8 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
     const node = safeFilterValue(params.get('node'));
     const searched = ['q', 'sort', 'type', 'author', 'min', 'max', 'available', 'sale', 'view'].some((key) => (params.get(key) ?? '') !== '');
     // The catalog tree first (it carries the title and description the dashboard wrote for the page), then the older tables.
-    type TreeRow = { name_ar: string; seo_title: string | null; seo_description: string | null };
-    const treeSelect = 'catalog_nodes?select=name_ar,seo_title,seo_description';
+    type TreeRow = { id?: string; name_ar: string; description_ar?: string | null; seo_title: string | null; seo_description: string | null };
+    const treeSelect = 'catalog_nodes?select=id,name_ar,description_ar,seo_title,seo_description';
     let name: string | null = null;
     let tree: TreeRow | undefined;
     if (category) {
@@ -135,20 +160,29 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
       tree = (await rest<TreeRow>(`${treeSelect}&id=eq.${encodeURIComponent(node)}&limit=1`))?.[0];
       name = tree?.name_ar ?? null;
     }
+    // The public list pages carry their books as readable links for visitors and crawlers without JavaScript:
+    // a page of the tree lists everything under it (its books and its sub-pages'), the older category its own books.
+    const plainList = !searched;
+    const below = plainList && tree?.id && (category || series || node) ? await subtree(tree.id) : null;
+    const books = !plainList
+      ? []
+      : below
+        ? await catalogPreview(null, below.bookIds, 60)
+        : series || node ? [] : await catalogPreview(category);
     const seo = booksListSeo(origin, {
         categorySlug: category, categoryName: category ? name : null,
         seriesName: series ? name : null, seriesId: series,
         nodeId: node, nodeName: node ? name : null,
         seoTitle: tree?.seo_title, seoDescription: tree?.seo_description,
+        nodeDescription: tree?.description_ar, sampleTitles: books.slice(0, 3).map((b) => b.title),
         searched,
     });
-    // The public list pages carry their books as readable links for visitors and crawlers without JavaScript.
-    const plainList = !searched && !series && !node;
-    const books = plainList ? await catalogPreview(category) : [];
-    if (books.length > 0) seo.jsonLd = [...(seo.jsonLd ?? []), itemListLd(origin, category && name ? name : 'كل الكتب', books)];
+    if (books.length > 0) seo.jsonLd = [...(seo.jsonLd ?? []), itemListLd(origin, name && (category || series || node) ? name : 'كل الكتب', books)];
     return {
       seo, status: 200,
-      initialHtml: plainList ? catalogInitialHtml('books', origin, { books, categoryName: category ? name : null }) : undefined,
+      initialHtml: plainList
+        ? catalogInitialHtml('books', origin, { books, categoryName: name && (category || series || node) ? name : null, intro: tree?.description_ar, children: below?.children })
+        : undefined,
     };
   }
 
