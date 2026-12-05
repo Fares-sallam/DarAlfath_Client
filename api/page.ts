@@ -146,8 +146,8 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
     const node = safeFilterValue(params.get('node'));
     const searched = ['q', 'sort', 'type', 'author', 'min', 'max', 'available', 'sale', 'view'].some((key) => (params.get(key) ?? '') !== '');
     // The catalog tree first (it carries the title and description the dashboard wrote for the page), then the older tables.
-    type TreeRow = { id?: string; name_ar: string; description_ar?: string | null; seo_title: string | null; seo_description: string | null };
-    const treeSelect = 'catalog_nodes?select=id,name_ar,description_ar,seo_title,seo_description';
+    type TreeRow = { id?: string; name_ar: string; intro_ar?: string | null; description_ar?: string | null; seo_title: string | null; seo_description: string | null };
+    const treeSelect = 'catalog_nodes?select=id,name_ar,intro_ar,description_ar,seo_title,seo_description';
     let name: string | null = null;
     let tree: TreeRow | undefined;
     if (category) {
@@ -174,14 +174,14 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
         seriesName: series ? name : null, seriesId: series,
         nodeId: node, nodeName: node ? name : null,
         seoTitle: tree?.seo_title, seoDescription: tree?.seo_description,
-        nodeDescription: tree?.description_ar, sampleTitles: books.slice(0, 3).map((b) => b.title),
+        nodeDescription: tree?.description_ar || tree?.intro_ar, sampleTitles: books.slice(0, 3).map((b) => b.title),
         searched,
     });
     if (books.length > 0) seo.jsonLd = [...(seo.jsonLd ?? []), itemListLd(origin, name && (category || series || node) ? name : 'كل الكتب', books)];
     return {
       seo, status: 200,
       initialHtml: plainList
-        ? catalogInitialHtml('books', origin, { books, categoryName: name && (category || series || node) ? name : null, intro: tree?.description_ar, children: below?.children })
+        ? catalogInitialHtml('books', origin, { books, categoryName: name && (category || series || node) ? name : null, intro: tree?.intro_ar || tree?.description_ar, children: below?.children })
         : undefined,
     };
   }
