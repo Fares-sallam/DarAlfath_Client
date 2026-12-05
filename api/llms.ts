@@ -11,10 +11,13 @@ interface Row { product_id: string; title: string; author: string | null; catego
 
 export default async function handler(request: Request): Promise<Response> {
   const origin = siteOrigin(request);
-  const [rows, nodes] = await Promise.all([
+  const [rows, nodes, digital] = await Promise.all([
     rest<Row>('products_public_catalog?select=product_id,title,author,category_name,country_code&order=title.asc&limit=3000', 6000),
     rest<{ id: string; name_ar: string; type: string; slug: string | null }>('catalog_nodes?select=id,name_ar,type,slug&show_web=eq.true&limit=500', 6000),
+    // The books that have an e-book copy on sale (any country).
+    rest<{ product_id: string }>('product_variants_public?select=product_id&is_digital=eq.true&is_available=eq.true&limit=3000', 6000),
   ]);
+  const ebookIds = new Set((digital ?? []).map((v) => v.product_id));
 
   // One row per book and country: the home market's (Egypt) first.
   const seen = new Set<string>();
@@ -22,7 +25,7 @@ export default async function handler(request: Request): Promise<Response> {
   for (const r of [...(rows ?? [])].sort((a, b) => Number(b.country_code === 'EG') - Number(a.country_code === 'EG'))) {
     if (seen.has(r.product_id) || !r.title?.trim()) continue;
     seen.add(r.product_id);
-    books.push({ id: r.product_id, title: r.title, author: r.author, category: r.category_name });
+    books.push({ id: r.product_id, title: r.title, author: r.author, category: r.category_name, ebook: ebookIds.has(r.product_id) });
   }
   books.sort((a, b) => a.title.localeCompare(b.title, 'ar'));
 

@@ -33,8 +33,8 @@ async function loadBook(id: string): Promise<SeoBook | null | undefined> {
     rest<CatalogRow>(
       `products_public_catalog?select=product_id,title,author,description,cover_url,isbn,category_name,category_slug,min_price,max_price,currency,country_code&product_id=eq.${id}&limit=20`,
     ),
-    rest<{ is_available: boolean | null; country_code: string | null }>(
-      `product_variants_public?select=is_available,country_code&product_id=eq.${id}&limit=50`,
+    rest<{ is_available: boolean | null; country_code: string | null; is_digital: boolean | null }>(
+      `product_variants_public?select=is_available,country_code,is_digital&product_id=eq.${id}&limit=50`,
     ),
   ]);
   if (rows === null) return undefined;
@@ -55,20 +55,29 @@ async function loadBook(id: string): Promise<SeoBook | null | undefined> {
     maxPrice: row.max_price == null ? null : Number(row.max_price),
     currency: row.currency,
     inStock: variants ? sameCountry.some((v) => v.is_available) : null,
+    hasEbook: variants ? sameCountry.some((v) => v.is_digital && v.is_available) : null,
   };
 }
 
 /** A book that doesn't exist: titled as such, kept out of search results, no structured data. */
 const notFound = (origin: string): Seo => ({ ...staticSeo('home', origin), title: titleFor('الكتاب غير موجود'), path: '/books', noindex: true, jsonLd: undefined });
 
-async function catalogPreview(category?: string | null): Promise<CatalogPreviewBook[]> {
-  const filter = category ? `&category_slug=eq.${encodeURIComponent(category)}` : '';
+async function catalogPreview(category?: string | null, onlyIds?: string[]): Promise<CatalogPreviewBook[]> {
+  if (onlyIds && onlyIds.length === 0) return [];
+  const filter = (category ? `&category_slug=eq.${encodeURIComponent(category)}` : '') + (onlyIds ? `&product_id=in.(${onlyIds.join(',')})` : '');
   const rows = await rest<{ product_id: string; title: string; author: string | null }>(
     `products_public_catalog?select=product_id,title,author&country_code=eq.EG${filter}&order=title.asc&limit=36`, 1500,
   );
   return (rows ?? [])
     .filter((row) => UUID.test(row.product_id) && typeof row.title === 'string' && row.title.trim())
     .map((row) => ({ id: row.product_id, title: row.title, author: row.author }));
+}
+
+/** The books that have an e-book copy on sale in the home market (ids checked as UUIDs, since they go into a query). */
+async function ebookIds(): Promise<string[] | null> {
+  const rows = await rest<{ product_id: string }>('product_variants_public?select=product_id&is_digital=eq.true&is_available=eq.true&country_code=eq.EG&limit=500', 1500);
+  if (rows === null) return null;
+  return [...new Set(rows.map((r) => r.product_id).filter((id) => UUID.test(id)))].slice(0, 36);
 }
 
 async function categoryPreview(): Promise<CatalogPreviewCategory[]> {
@@ -94,6 +103,16 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
     if (book === undefined) return null;
     if (book === null) return { seo: notFound(origin), status: 404 };
     return { seo: bookSeo(book, origin), status: 200, book };
+  }
+
+  if (kind === 'books' && params.get('ebook') === '1' && !['category', 'series', 'node', 'q', 'sort', 'type', 'author', 'min', 'max', 'available', 'sale', 'view'].some((key) => (params.get(key) ?? '') !== '')) {
+    // The e-books page: its own address, title and list (an empty shelf is kept out of search results).
+    const ids = await ebookIds();
+    if (ids === null) return null;
+    const books = await catalogPreview(null, ids);
+    const seo = { ...staticSeo('ebooks', origin), noindex: books.length === 0 || undefined };
+    if (books.length > 0) seo.jsonLd = [...(seo.jsonLd ?? []), itemListLd(origin, 'الكتب الإلكترونية', books)];
+    return { seo, status: 200, initialHtml: catalogInitialHtml('books', origin, { books, ebooksOnly: true }) };
   }
 
   if (kind === 'books') {

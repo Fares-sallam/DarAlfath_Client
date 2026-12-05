@@ -33,13 +33,15 @@ export const config = { runtime: 'edge' };
 
 export default async function handler(request: Request): Promise<Response> {
   const origin = siteOrigin(request);
-  const [books, categories, nodes, links] = await Promise.all([
+  const [books, categories, nodes, links, digital] = await Promise.all([
     // One row per book and country: the first of each is enough.
     rest<{ product_id: string; created_at: string | null }>('products_public_catalog?select=product_id,created_at&order=created_at.desc&limit=5000', 6000),
     rest<{ slug: string | null }>('categories?select=slug&limit=1000', 6000),
     // Only what is switched on for the website (the database already hides the inactive and the not-yet-or-no-longer scheduled).
     rest<TreeNode>('catalog_nodes?select=id,parent_id,type,slug&show_web=eq.true&limit=1000', 6000),
     rest<{ product_id: string; node_id: string }>('product_nodes?select=product_id,node_id&limit=10000', 6000),
+    // Is there any e-book on sale: the e-books page is worth indexing only then.
+    rest<{ product_id: string }>('product_variants_public?select=product_id&is_digital=eq.true&is_available=eq.true&limit=1', 6000),
   ]);
   const fromTree = nodes && nodes.length > 0 && links ? treePaths(nodes, links) : null;
 
@@ -53,6 +55,7 @@ export default async function handler(request: Request): Promise<Response> {
       lastmod: key === 'home' || key === 'books' || key === 'categories' ? newest : null,
       priority: key === 'home' ? 0.9 : key === 'books' ? 0.8 : 0.5,
     })),
+    ...(digital && digital.length > 0 ? [{ path: STATIC_SEO.ebooks.path, lastmod: newest, priority: 0.7 }] : []),
     ...(fromTree
       ? fromTree.map((path) => ({ path, priority: 0.7 }))
       : (categories ?? [])

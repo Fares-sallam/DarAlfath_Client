@@ -264,6 +264,89 @@ test('SEO: مسار التنقل (breadcrumb) لكل صفحة داخلية، و�
   }
 });
 
+test('الكتب الإلكترونية: صفحتها وllms.txt والـsitemap وصفحة الكتاب كلهم بيذكروها لما يكون فيه نسخة إلكترونية متاحة', async () => {
+  const digital = [{ product_id: ID, is_digital: true, is_available: true, country_code: 'EG' }];
+  const paper = { product_id: ID, is_digital: false, is_available: true, country_code: 'EG' };
+  const catalog = [BOOK, { ...BOOK, product_id: OTHER_ID, title: 'كتاب ورقي فقط' }];
+
+  // the e-books page: its own address, title, list and trail, asked of the database by the books' ids
+  let world = mockWorld({ products_public_catalog: catalog, product_variants_public: digital });
+  try {
+    const response = await pageHandler(request('/api/page?kind=books&ebook=1'));
+    const html = await response.text();
+    expect(response.status).toBe(200);
+    expect(html).toContain('<title>الكتب الإلكترونية — دار الفتح للنشر والتوزيع</title>');
+    expect(html).toContain('<link data-seo="1" rel="canonical" href="https://darolfath.com/store/books?ebook=1" />');
+    expect(meta(html, 'name', 'robots')).toContain('index, follow');
+    expect(html).toContain('<h1>الكتب الإلكترونية</h1>');
+    expect(html).toContain(`href="https://darolfath.com/store/book/${ID}"`);
+    expect(world.queries.join(' ')).toContain(`product_id=in.(${ID})`);
+    expect(jsonLd(html).some((d) => d['@type'] === 'ItemList')).toBe(true);
+    // every page links to it
+    const books = await (await pageHandler(request('/api/page?kind=books'))).text();
+    expect(books).toContain('href="https://darolfath.com/store/books?ebook=1">الكتب الإلكترونية</a>');
+  } finally {
+    world.restore();
+  }
+
+  // no e-book on sale: the page stays out of search results; the database not answering: the plain app page
+  world = mockWorld({ products_public_catalog: catalog, product_variants_public: [] });
+  try {
+    expect(meta(await (await pageHandler(request('/api/page?kind=books&ebook=1'))).text(), 'name', 'robots')).toContain('noindex');
+  } finally {
+    world.restore();
+  }
+  world = mockWorld({ products_public_catalog: catalog, product_variants_public: 'fail' });
+  try {
+    const html = await (await pageHandler(request('/api/page?kind=books&ebook=1'))).text();
+    expect(html).not.toContain('الكتب الإلكترونية — دار الفتح');
+  } finally {
+    world.restore();
+  }
+
+  // a book with an e-book copy says so, in the words and in the structured data; a paper-only book claims nothing
+  world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: [paper, ...digital] });
+  try {
+    const html = await (await pageHandler(request(`/api/page?kind=book&id=${ID}`))).text();
+    expect(html).toContain('متوفر أيضًا كتابًا إلكترونيًا');
+    const product = jsonLd(html).find((d) => Array.isArray(d['@type'])) as { workExample?: { bookFormat: string }[] };
+    expect(product.workExample?.[0].bookFormat).toBe('https://schema.org/EBook');
+  } finally {
+    world.restore();
+  }
+  world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: [paper] });
+  try {
+    const html = await (await pageHandler(request(`/api/page?kind=book&id=${ID}`))).text();
+    expect(html).not.toContain('كتابًا إلكترونيًا');
+    expect(html).not.toContain('workExample');
+  } finally {
+    world.restore();
+  }
+
+  // llms.txt lists the e-books in a section of their own and marks them in the full list
+  world = mockWorld({ products_public_catalog: catalog, catalog_nodes: [], product_variants_public: digital });
+  try {
+    const text = await (await llmsHandler(request('/api/llms', 'darolfath.com'))).text();
+    expect(text).toContain('## الكتب الإلكترونية');
+    expect(text).toContain('https://darolfath.com/store/books?ebook=1');
+    expect(text).toContain(`${BOOK.title}](https://darolfath.com/store/book/${ID}): ${BOOK.author} — ${BOOK.category_name.trim()} (متوفر إلكترونيًا)`);
+    expect(text).not.toContain('كتاب ورقي فقط](https://darolfath.com/store/book/' + OTHER_ID + '): ' + BOOK.author + ' — ' + BOOK.category_name.trim() + ' (متوفر');
+  } finally {
+    world.restore();
+  }
+
+  // sitemap: the e-books page only when there is one
+  for (const [variants, listed] of [[digital, true], [[], false]] as const) {
+    world = mockWorld({ products_public_catalog: [{ product_id: ID, created_at: '2026-10-03T10:00:00Z' }], categories: [], product_variants_public: [...variants] });
+    try {
+      const xml = await (await sitemapHandler(request('/sitemap.xml', 'darolfath.com'))).text();
+      expect(xml.includes('<loc>https://darolfath.com/store/books?ebook=1</loc>')).toBe(listed);
+    } finally {
+      world.restore();
+    }
+  }
+});
+
 test('GEO: robots.txt يسمح صراحة لزواحف الـAI والبحث ويقفل السلة والدفع والحساب', async () => {
   const open = await robotsHandler(request('/robots.txt', 'darolfath.com')).text();
   for (const bot of ['OAI-SearchBot', 'GPTBot', 'ChatGPT-User', 'PerplexityBot', 'Google-Extended', 'ClaudeBot', 'Bingbot']) expect(open).toContain(`User-agent: ${bot}\nAllow: /`);
