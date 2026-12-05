@@ -223,6 +223,47 @@ test('GEO: بيانات الجهة في الصفحة الرئيسية: عنوا�
   }
 });
 
+test('SEO: مسار التنقل (breadcrumb) لكل صفحة داخلية، وقائمة الكتب منظّمة، وبطاقة المشاركة، وتاريخ الـsitemap للصفحات اللي بتتغيّر', async () => {
+  const world = mockWorld({
+    products_public_catalog: [BOOK, { ...BOOK, product_id: OTHER_ID, title: 'كتاب ثانٍ', created_at: '2026-11-20T10:00:00Z' }],
+    categories: [{ slug: BOOK.category_slug, name: BOOK.category_name }],
+    links_page_settings: [{ is_enabled: true, share_image_url: `${SUPABASE}/storage/v1/object/public/site-assets/links-page/share.webp` }],
+  });
+  try {
+    const trail = (html: string) => (jsonLd(html).find((d) => d['@type'] === 'BreadcrumbList')?.itemListElement as { name: string; item: string }[] | undefined)?.map((i) => i.name);
+
+    const books = await (await pageHandler(request('/api/page?kind=books'))).text();
+    expect(trail(books)).toEqual(['المتجر', 'كل الكتب']);
+    const list = jsonLd(books).find((d) => d['@type'] === 'ItemList') as { numberOfItems: number; itemListElement: { url: string; name: string }[] };
+    expect(list.numberOfItems).toBe(2);
+    expect(list.itemListElement[0].url).toMatch(/^https:\/\/darolfath\.com\/store\/book\/[0-9a-f-]{36}$/);
+
+    const contact = await (await pageHandler(request('/api/page?kind=contact'))).text();
+    expect(trail(contact)).toEqual(['المتجر', 'تواصل معنا']);
+
+    // searches are noindex and carry no list; the links page and the home page carry no trail
+    const searched = await (await pageHandler(request('/api/page?kind=books&q=x'))).text();
+    expect(jsonLd(searched).find((d) => d['@type'] === 'ItemList')).toBeUndefined();
+    expect(trail(await (await pageHandler(request('/api/page?kind=links'))).text())).toBeUndefined();
+    expect(trail(await (await pageHandler(request('/api/page?kind=home'))).text())).toBeUndefined();
+
+    // a wide share picture set in the dashboard is shared large; the logo and the covers stay small
+    const links = await (await pageHandler(request('/api/page?kind=links'))).text();
+    expect(meta(links, 'name', 'twitter:card')).toBe('summary_large_image');
+    expect(meta(books, 'name', 'twitter:card')).toBe('summary');
+    expect(meta(books, 'property', 'og:image:alt')).toBe('كل الكتب — دار الفتح للنشر والتوزيع');
+
+    // the catalog pages are dated by the newest book; contact and policies are left undated
+    const xml = await (await sitemapHandler(request('/sitemap.xml', 'darolfath.com'))).text();
+    const entry = (loc: string) => new RegExp(`<loc>${loc}</loc>([\\s\\S]*?)</url>`).exec(xml)?.[1] ?? '';
+    expect(entry('https://darolfath.com/store/books')).toContain('<lastmod>2026-11-20</lastmod>');
+    expect(entry('https://darolfath.com/store')).toContain('<lastmod>2026-11-20</lastmod>');
+    expect(entry('https://darolfath.com/store/contact')).not.toContain('lastmod');
+  } finally {
+    world.restore();
+  }
+});
+
 test('GEO: robots.txt يسمح صراحة لزواحف الـAI والبحث ويقفل السلة والدفع والحساب', async () => {
   const open = await robotsHandler(request('/robots.txt', 'darolfath.com')).text();
   for (const bot of ['OAI-SearchBot', 'GPTBot', 'ChatGPT-User', 'PerplexityBot', 'Google-Extended', 'ClaudeBot', 'Bingbot']) expect(open).toContain(`User-agent: ${bot}\nAllow: /`);

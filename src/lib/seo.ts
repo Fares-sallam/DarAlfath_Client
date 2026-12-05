@@ -29,6 +29,8 @@ export interface Seo {
   type?: 'website' | 'book';
   /** Keep the page out of search results (private pages, searches, unknown books). */
   noindex?: boolean;
+  /** The preview image is a real wide picture (not a logo or a portrait cover): share it large. */
+  largeImage?: boolean;
   jsonLd?: object[];
 }
 
@@ -116,6 +118,7 @@ export function linksPageSeo(source: LinksPageSeoSource, origin: string): Seo {
     description: description ? shorten(description, 200) : page.description,
     path: page.path,
     image: previewImage(source.share_image_url?.trim() || null, origin),
+    largeImage: !!source.share_image_url?.trim() || undefined,
     type: 'website',
     jsonLd: [organizationLd(origin)],
     // A page switched off in the dashboard keeps out of search results.
@@ -129,7 +132,12 @@ export function staticSeo(key: keyof typeof STATIC_SEO, origin: string): Seo {
     ...page,
     image: absoluteUrl(origin, LOGO_PATH),
     type: 'website',
-    jsonLd: key === 'home' ? [organizationLd(origin), websiteLd(origin)] : undefined,
+    jsonLd:
+      key === 'home'
+        ? [organizationLd(origin), websiteLd(origin)]
+        : key === 'links'
+          ? undefined
+          : [breadcrumbLd(origin, [{ name: 'المتجر', path: '/store' }, { name: page.title.split(' — ')[0], path: page.path }])],
   };
 }
 
@@ -184,6 +192,26 @@ export function websiteLd(origin: string) {
   };
 }
 
+/** A page's place in the site, for the trail search engines show under a result. */
+export function breadcrumbLd(origin: string, crumbs: { name: string; path: string }[]) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: crumbs.map((crumb, i) => ({ '@type': 'ListItem', position: i + 1, name: crumb.name, item: absoluteUrl(origin, crumb.path) })),
+  };
+}
+
+/** The books a list page shows, as a list a search engine or an assistant can read. */
+export function itemListLd(origin: string, name: string, books: { id: string; title: string }[]) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name,
+    numberOfItems: books.length,
+    itemListElement: books.map((book, i) => ({ '@type': 'ListItem', position: i + 1, url: absoluteUrl(origin, `/store/book/${book.id}`), name: book.title.replace(/\s+/g, ' ').trim() })),
+  };
+}
+
 /* ── A list of books: all of them, or one category / series ──────── */
 
 export function booksListSeo(
@@ -215,6 +243,7 @@ export function booksListSeo(
       : shorten(`كتب «${name.trim()}» من دار الفتح للنشر والتوزيع: تصفّح الإصدارات بنسخها الورقية والرقمية وأسعارها.`),
     path,
     noindex: opts.searched || undefined,
+    jsonLd: [breadcrumbLd(origin, [{ name: 'المتجر', path: '/store' }, { name: 'الكتب', path: '/store/books' }, { name: name.trim(), path }])],
   };
 }
 
@@ -278,20 +307,15 @@ export function bookSeo(book: SeoBook, origin: string): Seo {
     ...(offers ? { offers } : {}),
   };
 
-  const crumbs = [
-    { name: 'الرئيسية', url: absoluteUrl(origin, '/') },
-    { name: 'المتجر', url: absoluteUrl(origin, '/store') },
-    { name: 'الكتب', url: absoluteUrl(origin, '/store/books') },
+  const breadcrumbs = breadcrumbLd(origin, [
+    { name: 'الرئيسية', path: '/' },
+    { name: 'المتجر', path: '/store' },
+    { name: 'الكتب', path: '/store/books' },
     ...(book.categorySlug && book.categoryName
-      ? [{ name: book.categoryName.trim(), url: absoluteUrl(origin, `/store/books?category=${encodeURIComponent(book.categorySlug)}`) }]
+      ? [{ name: book.categoryName.trim(), path: `/store/books?category=${encodeURIComponent(book.categorySlug)}` }]
       : []),
-    { name: title, url },
-  ];
-  const breadcrumbs = {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: crumbs.map((crumb, i) => ({ '@type': 'ListItem', position: i + 1, name: crumb.name, item: crumb.url })),
-  };
+    { name: title, path: `/store/book/${book.id}` },
+  ]);
 
   return {
     title: titleFor(title),
@@ -391,10 +415,12 @@ export function headTags(seo: Seo, origin: string): string {
     `<meta property="og:description" content="${description}" />`,
     `<meta property="og:url" content="${escapeHtml(url)}" />`,
     `<meta property="og:image" content="${escapeHtml(image)}" />`,
-    `<meta name="twitter:card" content="summary" />`,
+    `<meta property="og:image:alt" content="${title}" />`,
+    `<meta name="twitter:card" content="${seo.largeImage ? 'summary_large_image' : 'summary'}" />`,
     `<meta name="twitter:title" content="${title}" />`,
     `<meta name="twitter:description" content="${description}" />`,
     `<meta name="twitter:image" content="${escapeHtml(image)}" />`,
+    `<meta name="twitter:image:alt" content="${title}" />`,
     ...(seo.jsonLd ?? []).map((data) => `<script type="application/ld+json">${jsonLdText(data)}</script>`),
   ];
   return tags.map((tag) => tag.replace(/^<(meta|link|script)/, '<$1 data-seo="1"')).join('\n    ');

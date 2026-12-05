@@ -5,7 +5,7 @@
  *
  * Anything that goes wrong falls back to the plain app HTML, so a page never breaks because of this.
  */
-import { booksListSeo, bookSeo, catalogInitialHtml, injectBookInitialHtml, injectInitialHtml, injectSeo, linksPageSeo, staticSeo, titleFor, type CatalogPreviewBook, type CatalogPreviewCategory, type LinksPageSeoSource, type Seo, type SeoBook } from '../src/lib/seo';
+import { booksListSeo, bookSeo, catalogInitialHtml, itemListLd, injectBookInitialHtml, injectInitialHtml, injectSeo, linksPageSeo, staticSeo, titleFor, type CatalogPreviewBook, type CatalogPreviewCategory, type LinksPageSeoSource, type Seo, type SeoBook } from '../src/lib/seo';
 import { APP_SHELL, LEGACY_APP_SHELL, UUID, rest, safeFilterValue, siteOrigin } from './_shared';
 
 export const config = { runtime: 'edge' };
@@ -126,6 +126,7 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
     // The public list pages carry their books as readable links for visitors and crawlers without JavaScript.
     const plainList = !searched && !series && !node;
     const books = plainList ? await catalogPreview(category) : [];
+    if (books.length > 0) seo.jsonLd = [...(seo.jsonLd ?? []), itemListLd(origin, category && name ? name : 'كل الكتب', books)];
     return {
       seo, status: 200,
       initialHtml: plainList ? catalogInitialHtml('books', origin, { books, categoryName: category ? name : null }) : undefined,

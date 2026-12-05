@@ -43,10 +43,16 @@ export default async function handler(request: Request): Promise<Response> {
   ]);
   const fromTree = nodes && nodes.length > 0 && links ? treePaths(nodes, links) : null;
 
+  // The catalog pages changed when the newest book arrived; the fixed pages (contact, policies) have no date we can vouch for.
+  const newest = (books ?? []).map((b) => b.created_at).filter((d): d is string => !!d).sort().pop() ?? null;
   const seen = new Set<string>();
   const entries: SitemapEntry[] = [
     { path: '/', priority: 1.0 },
-    ...(['home', 'books', 'categories', 'contact', 'policies'] as const).map((key) => ({ path: STATIC_SEO[key].path, priority: key === 'home' ? 0.9 : key === 'books' ? 0.8 : 0.5 })),
+    ...(['home', 'books', 'categories', 'contact', 'policies'] as const).map((key) => ({
+      path: STATIC_SEO[key].path,
+      lastmod: key === 'home' || key === 'books' || key === 'categories' ? newest : null,
+      priority: key === 'home' ? 0.9 : key === 'books' ? 0.8 : 0.5,
+    })),
     ...(fromTree
       ? fromTree.map((path) => ({ path, priority: 0.7 }))
       : (categories ?? [])
