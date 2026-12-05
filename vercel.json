@@ -127,6 +127,10 @@
       "destination": "/api/robots"
     },
     {
+      "source": "/llms.txt",
+      "destination": "/api/llms"
+    },
+    {
       "source": "/store/book/:id",
       "destination": "/api/page?kind=book&id=:id"
     },

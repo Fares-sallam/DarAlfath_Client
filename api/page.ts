@@ -1,12 +1,11 @@
 /**
- * The store's pages with their own <head>: a book, a category, the main pages. The app's HTML is
- * sent as it is with the title, description, preview image and structured data of the page written
- * in, so search engines and link previews (which don't run the app) see the right thing. The app
- * then takes over exactly as before.
+ * The store's pages with their own <head>: a book, a category, the main pages. The response
+ * includes page metadata and, for public catalog pages, readable body content before the app
+ * takes over. Link previews and crawlers that do not run JavaScript can still find the books.
  *
  * Anything that goes wrong falls back to the plain app HTML, so a page never breaks because of this.
  */
-import { booksListSeo, bookSeo, injectSeo, linksPageSeo, staticSeo, titleFor, type LinksPageSeoSource, type Seo, type SeoBook } from '../src/lib/seo';
+import { booksListSeo, bookSeo, catalogInitialHtml, injectBookInitialHtml, injectInitialHtml, injectSeo, linksPageSeo, staticSeo, titleFor, type CatalogPreviewBook, type CatalogPreviewCategory, type LinksPageSeoSource, type Seo, type SeoBook } from '../src/lib/seo';
 import { APP_SHELL, LEGACY_APP_SHELL, UUID, rest, safeFilterValue, siteOrigin } from './_shared';
 
 export const config = { runtime: 'edge' };
@@ -62,7 +61,31 @@ async function loadBook(id: string): Promise<SeoBook | null | undefined> {
 /** A book that doesn't exist: titled as such, kept out of search results, no structured data. */
 const notFound = (origin: string): Seo => ({ ...staticSeo('home', origin), title: titleFor('الكتاب غير موجود'), path: '/books', noindex: true, jsonLd: undefined });
 
-async function seoFor(kind: string, params: URLSearchParams, origin: string): Promise<{ seo: Seo; status: number } | null> {
+async function catalogPreview(category?: string | null): Promise<CatalogPreviewBook[]> {
+  const filter = category ? `&category_slug=eq.${encodeURIComponent(category)}` : '';
+  const rows = await rest<{ product_id: string; title: string; author: string | null }>(
+    `products_public_catalog?select=product_id,title,author&country_code=eq.EG${filter}&order=title.asc&limit=36`, 1500,
+  );
+  return (rows ?? [])
+    .filter((row) => UUID.test(row.product_id) && typeof row.title === 'string' && row.title.trim())
+    .map((row) => ({ id: row.product_id, title: row.title, author: row.author }));
+}
+
+async function categoryPreview(): Promise<CatalogPreviewCategory[]> {
+  const rows = await rest<{ category_slug: string | null; category_name: string | null }>(
+    'products_public_catalog?select=category_slug,category_name&country_code=eq.EG&limit=1000', 1500,
+  );
+  const categories = new Map<string, string>();
+  for (const row of rows ?? []) {
+    const slug = safeFilterValue(row.category_slug);
+    if (slug && typeof row.category_name === 'string' && row.category_name.trim()) {
+      categories.set(slug, row.category_name.trim());
+    }
+  }
+  return [...categories].map(([slug, name]) => ({ slug, name })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+}
+
+async function seoFor(kind: string, params: URLSearchParams, origin: string): Promise<{ seo: Seo; status: number; book?: SeoBook; initialHtml?: string } | null> {
   if (kind === 'book') {
     const id = params.get('id') ?? '';
     if (!UUID.test(id)) return { seo: notFound(origin), status: 404 };
@@ -70,7 +93,7 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
     // The database didn't answer: leave the app to show the book as it always did.
     if (book === undefined) return null;
     if (book === null) return { seo: notFound(origin), status: 404 };
-    return { seo: bookSeo(book, origin), status: 200 };
+    return { seo: bookSeo(book, origin), status: 200, book };
   }
 
   if (kind === 'books') {
@@ -93,15 +116,19 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
       tree = (await rest<TreeRow>(`${treeSelect}&id=eq.${encodeURIComponent(node)}&limit=1`))?.[0];
       name = tree?.name_ar ?? null;
     }
-    return {
-      seo: booksListSeo(origin, {
+    const seo = booksListSeo(origin, {
         categorySlug: category, categoryName: category ? name : null,
         seriesName: series ? name : null, seriesId: series,
         nodeId: node, nodeName: node ? name : null,
         seoTitle: tree?.seo_title, seoDescription: tree?.seo_description,
         searched,
-      }),
-      status: 200,
+    });
+    // The public list pages carry their books as readable links for visitors and crawlers without JavaScript.
+    const plainList = !searched && !series && !node;
+    const books = plainList ? await catalogPreview(category) : [];
+    return {
+      seo, status: 200,
+      initialHtml: plainList ? catalogInitialHtml('books', origin, { books, categoryName: category ? name : null }) : undefined,
     };
   }
 
@@ -111,7 +138,17 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
     return { seo: linksPageSeo(rows?.[0] ?? {}, origin), status: 200 };
   }
 
-  if (kind === 'categories' || kind === 'contact' || kind === 'policies' || kind === 'home') {
+  if (kind === 'home') {
+    const books = await catalogPreview();
+    return { seo: staticSeo('home', origin), status: 200, initialHtml: catalogInitialHtml('home', origin, { books }) };
+  }
+
+  if (kind === 'categories') {
+    const categories = await categoryPreview();
+    return { seo: staticSeo('categories', origin), status: 200, initialHtml: catalogInitialHtml('categories', origin, { categories }) };
+  }
+
+  if (kind === 'contact' || kind === 'policies') {
     return { seo: staticSeo(kind, origin), status: 200 };
   }
   return null;
@@ -146,7 +183,10 @@ export default async function handler(request: Request): Promise<Response> {
     const found = await seoFor(url.searchParams.get('kind') ?? 'home', url.searchParams, origin);
     if (!found) return plain(html);
 
-    return new Response(injectSeo(html, found.seo, origin), {
+    const pageHtml = injectSeo(html, found.seo, origin);
+    return new Response(found.book
+      ? injectBookInitialHtml(pageHtml, found.book, origin)
+      : found.initialHtml ? injectInitialHtml(pageHtml, found.initialHtml) : pageHtml, {
       status: found.status,
       headers: {
         'content-type': 'text/html; charset=utf-8',

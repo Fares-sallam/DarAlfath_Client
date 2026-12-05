@@ -5,6 +5,7 @@ import { test, expect } from '../fixtures';
 import pageHandler from '../../api/page';
 import sitemapHandler from '../../api/sitemap';
 import robotsHandler from '../../api/robots';
+import llmsHandler from '../../api/llms';
 import { bookSeo, injectSeo, jsonLdText, previewImage, shorten, staticSeo } from '../../src/lib/seo';
 
 // The edge functions in /api, run here with a made-up database and index.html (no network, nothing real is read):
@@ -102,6 +103,13 @@ test('كتاب: عنوان ووصف وصورة مصغّرة ورابط أساس�
     expect(meta(html, 'property', 'og:image')).toBe(`${SUPABASE}/storage/v1/render/image/public/book-covers/abc.jpg?width=600&amp;height=600&amp;resize=contain&amp;quality=75`);
     expect(html).toContain(`<link data-seo="1" rel="canonical" href="https://darolfath.com/store/book/${ID}" />`);
     expect(meta(html, 'name', 'robots')).toContain('index');
+    expect(html).toContain('<meta name="apple-itunes-app" content="app-id=6822302210" />');
+    expect(html).toContain(`<div id="root"><main lang="ar" dir="rtl"`);
+    expect(html).toContain(`<h1>${BOOK.title}</h1>`);
+    expect(html).toContain(`<p>المؤلف: ${BOOK.author}</p>`);
+    expect(html).toContain(`<p>الرقم الدولي للكتاب: ${BOOK.isbn}</p>`);
+    expect(html).toContain('هذا الإصدار مصمم بعناية');
+    expect(html).toContain(`href="https://darolfath.com/store/books?category=${encodeURIComponent(BOOK.category_slug)}"`);
 
     const [product, crumbs] = jsonLd(html) as [Record<string, any>, Record<string, any>];
     expect(product['@type']).toEqual(['Product', 'Book']);
@@ -114,6 +122,112 @@ test('كتاب: عنوان ووصف وصورة مصغّرة ورابط أساس�
   } finally {
     world.restore();
   }
+});
+
+test('GEO: الزائر بدون JavaScript يرى روابط الكتب والتصنيفات في HTML الأولي', async () => {
+  const world = mockWorld({
+    products_public_catalog: [BOOK],
+    categories: [{ slug: BOOK.category_slug, name: BOOK.category_name }],
+  });
+  try {
+    const home = await (await pageHandler(request('/api/page?kind=home'))).text();
+    const books = await (await pageHandler(request('/api/page?kind=books'))).text();
+    const category = await (await pageHandler(request(`/api/page?kind=books&category=${encodeURIComponent(BOOK.category_slug)}`))).text();
+    const categories = await (await pageHandler(request('/api/page?kind=categories'))).text();
+    for (const html of [home, books, category]) {
+      expect(html).toContain(`<a href="https://darolfath.com/store/book/${ID}">${BOOK.title}</a>`);
+      expect(html).toContain('<main lang="ar" dir="rtl"');
+    }
+    expect(categories).toContain(`href="https://darolfath.com/store/books?category=${encodeURIComponent(BOOK.category_slug)}"`);
+    expect(categories).toContain(BOOK.category_name.trim());
+    expect(home).toContain('دار الفتح للنشر والتوزيع');
+  } finally {
+    world.restore();
+  }
+});
+
+test('GEO: أسماء الكتالوج المعطوبة لا تحقن HTML أو روابط غير صالحة', async () => {
+  const world = mockWorld({
+    products_public_catalog: [
+      { ...BOOK, title: '<img src=x onerror=alert(1)>', author: '<script>alert(2)</script>', category_slug: 'bad&slug', category_name: 'x' },
+      { ...BOOK, product_id: 'not-an-id', category_slug: 'safe-slug', category_name: '<script>alert(3)</script>' },
+    ],
+  });
+  try {
+    const books = await (await pageHandler(request('/api/page?kind=books'))).text();
+    const categories = await (await pageHandler(request('/api/page?kind=categories'))).text();
+    expect(books).not.toContain('<img src=x onerror=alert(1)>');
+    expect(books).not.toContain('<script>alert(2)</script>');
+    expect(books).not.toContain('/store/book/not-an-id');
+    expect(categories).not.toContain('bad%26slug');
+    expect(categories).toContain('&lt;script&gt;alert(3)&lt;/script&gt;');
+  } finally {
+    world.restore();
+  }
+});
+
+test('GEO: llms.txt يتكتب من الكتالوج الحي: الجهة، الصفحات الرسمية، التصنيفات، وكل كتاب مرة واحدة', async () => {
+  const world = mockWorld({
+    products_public_catalog: [BOOK, { ...BOOK, country_code: 'SA' }, { ...BOOK, product_id: OTHER_ID, title: 'كتاب ثاني', author: null }],
+    catalog_nodes: [
+      { id: 'n1', name_ar: 'منهج الدورة الصيفية', type: 'category', slug: BOOK.category_slug },
+      { id: 'n2', name_ar: 'سلسلة الأنشطة', type: 'series', slug: null },
+      { id: 'n3', name_ar: 'قسم بلا نوع معروف', type: 'other', slug: null },
+    ],
+  });
+  try {
+    const response = await llmsHandler(request('/api/llms', 'darolfath.com'));
+    expect(response.headers.get('content-type')).toContain('text/plain');
+    const text = await response.text();
+    expect(text.startsWith('# دار الفتح للنشر والتوزيع')).toBe(true);
+    for (const url of ['https://darolfath.com/sitemap.xml', 'https://darolfath.com/store/books', 'https://apps.apple.com/app/dar-al-fath/id6822302210', 'https://www.facebook.com/darolfath']) {
+      expect(text).toContain(url);
+    }
+    expect(text).toContain('بنها');
+    expect(text).toContain(`[${BOOK.title}](https://darolfath.com/store/book/${ID}): ${BOOK.author} — ${BOOK.category_name.trim()}`);
+    expect(text).toContain(`[كتاب ثاني](https://darolfath.com/store/book/${OTHER_ID})`);
+    expect(text.split(`/store/book/${ID})`).length - 1).toBe(1);
+    expect(text).toContain(`[منهج الدورة الصيفية](https://darolfath.com/store/books?category=${encodeURIComponent(BOOK.category_slug)})`);
+    expect(text).toContain('[سلسلة الأنشطة](https://darolfath.com/store/books?series=n2)');
+    expect(text).not.toContain('قسم بلا نوع معروف');
+  } finally {
+    world.restore();
+  }
+});
+
+test('GEO: llms.txt لما قاعدة البيانات واقفة بيرجّع التعريف الأساسي بدل ما يفشل', async () => {
+  const world = mockWorld({ products_public_catalog: 'fail', catalog_nodes: 'fail' });
+  try {
+    const response = await llmsHandler(request('/api/llms', 'darolfath.com'));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('https://darolfath.com/store');
+  } finally {
+    world.restore();
+  }
+});
+
+test('GEO: بيانات الجهة في الصفحة الرئيسية: عنوان وتواصل وحسابات رسمية، وصفحة الكتاب فيها السعر والناشر نصًا', async () => {
+  const world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: [{ product_id: ID, is_available: true, country_code: 'EG' }] });
+  try {
+    const home = jsonLd(await (await pageHandler(request('/api/page?kind=home'))).text());
+    const org = home.find((x) => x['@type'] === 'Organization') as Record<string, any>;
+    expect(org.sameAs).toEqual(expect.arrayContaining(['https://www.instagram.com/darolfath', 'https://www.youtube.com/@darolfath']));
+    expect(org.address.addressLocality).toBe('بنها');
+    expect(org.contactPoint[0].telephone).toBe('+201010848033');
+    expect(org.description.length).toBeGreaterThan(60);
+    const book = await (await pageHandler(request(`/api/page?kind=book&id=${ID}`))).text();
+    expect(book).toContain('السعر: 35 EGP — متاح');
+    expect(book).toContain('الناشر: دار الفتح للنشر والتوزيع');
+  } finally {
+    world.restore();
+  }
+});
+
+test('GEO: robots.txt يسمح صراحة لزواحف الـAI والبحث ويقفل السلة والدفع والحساب', async () => {
+  const open = await robotsHandler(request('/robots.txt', 'darolfath.com')).text();
+  for (const bot of ['OAI-SearchBot', 'GPTBot', 'ChatGPT-User', 'PerplexityBot', 'Google-Extended', 'ClaudeBot', 'Bingbot']) expect(open).toContain(`User-agent: ${bot}\nAllow: /`);
+  for (const path of ['/store/cart', '/store/checkout', '/store/account', '/store/payment']) expect(open).toContain(`Disallow: ${path}`);
+  expect(open.trim().endsWith('Sitemap: https://darolfath.com/sitemap.xml')).toBe(true);
 });
 
 test('كتاب: مخزون خالص بيتقال في البيانات المنظمة، ومفيش ادعاء لو مش معروف', async () => {
@@ -140,6 +254,8 @@ test('أمان: عنوان فيه علامات HTML وسكريبت ما يقدر
     const html = await (await pageHandler(request(`/api/page?kind=book&id=${ID}`))).text();
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).not.toContain('<img src=x onerror');
+    expect(html).not.toContain('<h1>x"><script>');
+    expect(html).toContain('<h1>x&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt; &amp; &lt;b&gt;y&lt;/b&gt;</h1>');
     expect(html).toContain('x&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt; &amp; &lt;b&gt;y&lt;/b&gt;');
     // Still parseable JSON, and nothing in it can close its own tag.
     const ld = jsonLd(html);
@@ -189,6 +305,7 @@ test('تصنيف وسلسلة والبحث: عنوان التصنيف، وراب
     expect(meta(html, 'name', 'robots')).toContain('noindex');
     html = await (await pageHandler(request('/api/page?kind=books&q=%D9%86%D8%AD%D9%88'))).text();
     expect(meta(html, 'name', 'robots')).toContain('noindex');
+    expect(html).toContain('<div id="root"></div>');
     // Any other filter makes it a view that doesn't belong in search results either.
     for (const filter of ['author=x', 'min=10', 'max=90', 'available=1', 'sale=1']) {
       html = await (await pageHandler(request(`/api/page?kind=books&${filter}`))).text();

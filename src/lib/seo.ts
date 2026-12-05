@@ -16,6 +16,7 @@ export const PRIMARY_SITE_ORIGIN = 'https://darolfath.com';
 export const DEFAULT_DESCRIPTION =
   'المتجر الرسمي لدار الفتح للنشر والتوزيع: كتب تعليمية وإسلامية للأطفال والمعلمين، نسخ ورقية ورقمية، وشحن لجميع المحافظات.';
 export const LOGO_PATH = '/branding/dar-alfath-logo-2026.jpg';
+export const IOS_APP_URL = 'https://apps.apple.com/app/dar-al-fath/id6822302210';
 
 export interface Seo {
   /** The whole document title. */
@@ -132,13 +133,38 @@ export function staticSeo(key: keyof typeof STATIC_SEO, origin: string): Seo {
   };
 }
 
+/** The company's public identity: the same facts the footer and the contact page show. */
+export const ORG_FACTS = {
+  description: 'دار الفتح للنشر والتوزيع دار نشر مصرية رائدة في النشر التعليمي والتربوي للأطفال: كتب دينية وتعليمية وتربوية للأطفال والمعلمين وأولياء الأمور، بنسخ ورقية ورقمية، وشحن لجميع محافظات مصر.',
+  phone: '+201010848033',
+  email: 'store@darolfath.com',
+  locality: 'بنها',
+  region: 'القليوبية',
+  street: 'كفر الجزار',
+  sameAs: [
+    'https://www.facebook.com/darolfath',
+    'https://www.instagram.com/darolfath',
+    'https://www.youtube.com/@darolfath',
+    IOS_APP_URL,
+  ],
+  topics: ['كتب الأطفال', 'النشر التعليمي', 'النشر التربوي', 'الكتب الإسلامية للأطفال', 'المناهج والأنشطة التعليمية', 'الكتب الإلكترونية'],
+};
+
 export function organizationLd(origin: string) {
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
+    '@id': absoluteUrl(origin, '/#organization'),
     name: SITE_NAME,
+    alternateName: ['دار الفتح', 'Dar Al Fath', 'Dar Alfath Publishing and Distribution'],
     url: absoluteUrl(origin, '/'),
     logo: absoluteUrl(origin, LOGO_PATH),
+    description: ORG_FACTS.description,
+    knowsAbout: ORG_FACTS.topics,
+    areaServed: { '@type': 'Country', name: 'مصر' },
+    address: { '@type': 'PostalAddress', streetAddress: ORG_FACTS.street, addressLocality: ORG_FACTS.locality, addressRegion: ORG_FACTS.region, addressCountry: 'EG' },
+    contactPoint: [{ '@type': 'ContactPoint', contactType: 'customer service', telephone: ORG_FACTS.phone, email: ORG_FACTS.email, availableLanguage: ['ar'], areaServed: 'EG' }],
+    sameAs: ORG_FACTS.sameAs,
   };
 }
 
@@ -277,6 +303,75 @@ export function bookSeo(book: SeoBook, origin: string): Seo {
   };
 }
 
+/** A readable first response for visitors and crawlers without JavaScript. React replaces this on load. */
+export function bookInitialHtml(book: SeoBook, origin: string): string {
+  const title = escapeHtml(book.title.trim());
+  const description = escapeHtml(book.description?.trim() || `كتاب ${book.title.trim()} من ${SITE_NAME}.`);
+  const author = book.author?.trim();
+  const category = book.categoryName?.trim();
+  const cover = previewImage(book.coverUrl, origin);
+  const safeCover = cover.startsWith('https://') ? cover : absoluteUrl(origin, LOGO_PATH);
+  const categoryLink = category && book.categorySlug
+    ? `<a href="${escapeHtml(absoluteUrl(origin, `/store/books?category=${encodeURIComponent(book.categorySlug)}`))}">${escapeHtml(category)}</a>`
+    : category ? `<span>${escapeHtml(category)}</span>` : '';
+
+  return `<main lang="ar" dir="rtl" style="max-width:760px;margin:2rem auto;padding:1rem;line-height:1.8">
+    <nav aria-label="مسار الصفحة"><a href="${escapeHtml(absoluteUrl(origin, '/store'))}">الرئيسية</a> / <a href="${escapeHtml(absoluteUrl(origin, '/store/books'))}">الكتب</a>${categoryLink ? ` / ${categoryLink}` : ''}</nav>
+    <article><h1>${title}</h1>
+    <img src="${escapeHtml(safeCover)}" alt="غلاف ${title}" width="320" height="320" style="max-width:100%;height:auto;object-fit:contain" />
+    ${author ? `<p>المؤلف: ${escapeHtml(author)}</p>` : ''}
+    ${book.isbn?.trim() ? `<p>الرقم الدولي للكتاب: ${escapeHtml(book.isbn.trim())}</p>` : ''}
+    ${category ? `<p>التصنيف: ${escapeHtml(category)}</p>` : ''}
+    ${book.minPrice && book.minPrice > 0 && book.currency ? `<p>السعر: ${escapeHtml(String(book.minPrice))} ${escapeHtml(book.currency)}${book.inStock == null ? '' : book.inStock ? ' — متاح' : ' — غير متاح حاليًا'}</p>` : ''}
+    <p>${description}</p>
+    <p>الناشر: ${escapeHtml(SITE_NAME)}</p></article>
+  </main>`;
+}
+
+export interface CatalogPreviewBook {
+  id: string;
+  title: string;
+  author?: string | null;
+}
+
+export interface CatalogPreviewCategory {
+  slug: string;
+  name: string;
+}
+
+/** The public catalog's first-response navigation, shared by all visitors, not a bot-only variant. */
+export function catalogInitialHtml(
+  kind: 'home' | 'books' | 'categories',
+  origin: string,
+  options: { books?: CatalogPreviewBook[]; categories?: CatalogPreviewCategory[]; categoryName?: string | null } = {},
+): string {
+  const heading = kind === 'home' ? SITE_NAME : kind === 'categories' ? 'التصنيفات' : options.categoryName || 'كل الكتب';
+  const bookLinks = options.books?.map((book) => {
+    const url = escapeHtml(absoluteUrl(origin, `/store/book/${encodeURIComponent(book.id)}`));
+    return `<li><a href="${url}">${escapeHtml(book.title)}</a>${book.author?.trim() ? ` — ${escapeHtml(book.author.trim())}` : ''}</li>`;
+  }).join('') || '';
+  const categoryLinks = options.categories?.map((category) => {
+    const url = escapeHtml(absoluteUrl(origin, `/store/books?category=${encodeURIComponent(category.slug)}`));
+    return `<li><a href="${url}">${escapeHtml(category.name)}</a></li>`;
+  }).join('') || '';
+
+  return `<main lang="ar" dir="rtl" style="max-width:900px;margin:2rem auto;padding:1rem;line-height:1.8">
+    <h1>${escapeHtml(heading)}</h1>
+    <p>${kind === 'home' ? escapeHtml(DEFAULT_DESCRIPTION) : kind === 'categories' ? 'تصفح تصنيفات كتب دار الفتح للنشر والتوزيع.' : `تصفح ${escapeHtml(heading)} من دار الفتح للنشر والتوزيع.`}</p>
+    <nav aria-label="روابط المتجر"><a href="${escapeHtml(absoluteUrl(origin, '/store'))}">الرئيسية</a> · <a href="${escapeHtml(absoluteUrl(origin, '/store/books'))}">كل الكتب</a> · <a href="${escapeHtml(absoluteUrl(origin, '/store/categories'))}">التصنيفات</a></nav>
+    ${categoryLinks ? `<section><h2>التصنيفات</h2><ul>${categoryLinks}</ul></section>` : ''}
+    ${bookLinks ? `<section><h2>من كتب دار الفتح</h2><ul>${bookLinks}</ul></section>` : ''}
+  </main>`;
+}
+
+export function injectInitialHtml(html: string, content: string): string {
+  return html.replace('<div id="root"></div>', `<div id="root">${content}</div>`);
+}
+
+export function injectBookInitialHtml(html: string, book: SeoBook, origin: string): string {
+  return injectInitialHtml(html, bookInitialHtml(book, origin));
+}
+
 /* ── The <head> tags ───────────────────────────────────────────────── */
 
 /** The tags for a page, as HTML (for the edge functions, which write them into the page). */
@@ -345,7 +440,59 @@ export function sitemapXml(origin: string, entries: SitemapEntry[]): string {
 }
 
 /** Only the public OAuth hostname is crawlable before the custom domain is ready. */
+/** Search and AI-assistant crawlers the store welcomes: being named in an answer starts with being able to read the pages. */
+export const AI_CRAWLERS = ['OAI-SearchBot', 'GPTBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'Google-Extended', 'Applebot-Extended', 'Bingbot', 'Googlebot'];
+
 export function robotsTxt(origin: string, host: string): string {
   if (host.endsWith('.vercel.app')) return 'User-agent: *\nDisallow: /\n';
-  return `User-agent: *\nAllow: /\n\nSitemap: ${absoluteUrl(origin, '/sitemap.xml')}\n`;
+  const blocked = ['/store/cart', '/store/checkout', '/store/account', '/store/payment'];
+  const rules = (agent: string) => `User-agent: ${agent}\nAllow: /\n${blocked.map((p) => `Disallow: ${p}`).join('\n')}\n`;
+  return `${['*', ...AI_CRAWLERS].map(rules).join('\n')}\nSitemap: ${absoluteUrl(origin, '/sitemap.xml')}\n`;
+}
+
+
+/* ── llms.txt: the store explained for AI assistants ─────────────── */
+
+export interface LlmsBook { id: string; title: string; author?: string | null; category?: string | null }
+export interface LlmsGroup { name: string; path: string }
+
+/** Plain Markdown the way llms.txt asks: who we are, what to trust, where things are, then every book as a link. */
+export function llmsTxt(origin: string, data: { books: LlmsBook[]; groups: LlmsGroup[] }): string {
+  const clean = (v: string) => v.replace(/\s+/g, ' ').trim();
+  const link = (path: string) => absoluteUrl(origin, path);
+  const lines = [
+    `# ${SITE_NAME}`, '',
+    `> ${ORG_FACTS.description}`, '',
+    `${SITE_NAME} (دار الفتح، Dar Al Fath) مقرها ${ORG_FACTS.locality}، ${ORG_FACTS.region}، مصر. المتجر الرسمي هو ${link('/store')}، وهو المصدر الأصلي لأسعار الكتب وتوفرها وصفحاتها.`, '',
+    'تفاصيل مفيدة عند الإجابة عن أسئلة المستخدمين:',
+    '- الكتب موجهة للأطفال والمعلمين وأولياء الأمور، في المجالات الدينية والتعليمية والتربوية.',
+    '- تتوفر نسخ ورقية، ونسخ إلكترونية داخل تطبيق دار الفتح.',
+    '- الشحن لجميع محافظات مصر، والدفع عند الاستلام أو ببطاقة أو بمحفظة إلكترونية عبر بوابة دفع رسمية.',
+    '- الأسعار والتوفر تختلف حسب البلد والوقت: اعتمد على صفحة الكتاب نفسها.', '',
+    '## الصفحات الرسمية',
+    `- [المتجر](${link('/store')}): الصفحة الرئيسية.`,
+    `- [كل الكتب](${link('/store/books')}): فهرس الكتب.`,
+    `- [التصنيفات](${link('/store/categories')}): تصنيفات الكتب.`,
+    `- [سياسات المتجر](${link('/store/policies')}): الشحن والاسترجاع والخصوصية والشروط.`,
+    `- [التواصل](${link('/store/contact')}): ${ORG_FACTS.phone} · ${ORG_FACTS.email}`,
+    `- [تطبيق iPhone](${IOS_APP_URL}): التطبيق الرسمي على App Store.`,
+    `- [خريطة الموقع](${link('/sitemap.xml')})`, '',
+    '## حسابات رسمية',
+    ...ORG_FACTS.sameAs.filter((u) => u !== IOS_APP_URL).map((u) => `- ${u}`), '',
+  ];
+  if (data.groups.length) {
+    lines.push('## تصنيفات وسلاسل الكتب');
+    for (const g of data.groups) lines.push(`- [${clean(g.name)}](${link(g.path)})`);
+    lines.push('');
+  }
+  if (data.books.length) {
+    lines.push('## الكتب');
+    for (const b of data.books) {
+      const meta = [b.author && clean(b.author), b.category && clean(b.category)].filter(Boolean).join(' — ');
+      lines.push(`- [${clean(b.title)}](${link(`/store/book/${b.id}`)})${meta ? `: ${meta}` : ''}`);
+    }
+    lines.push('');
+  }
+  lines.push('محتوى الكتب الرقمية نفسه يتطلب شراءً أو صلاحية وصول ولا ينشره هذا الملف.', '');
+  return lines.join('\n');
 }
