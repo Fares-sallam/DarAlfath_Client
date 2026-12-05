@@ -22,7 +22,7 @@ import {
   useSeriesProductIds,
 } from '@/hooks/useStorefront';
 import { siteOrigin, useSeo } from '@/hooks/useSeo';
-import { booksListSeo } from '@/lib/seo';
+import { booksListSeo, staticSeo } from '@/lib/seo';
 
 /** The filters that go in the address, besides the search words and the order. */
 const FILTER_KEYS = ['category', 'series', 'node', 'author', 'type', 'min', 'max', 'available', 'sale', 'ebook'];
@@ -92,8 +92,14 @@ export default function BooksPage() {
 
   // Title, description and preview for this view of the catalog (a category and a series have their own);
   // a search, an order or any other filter makes it one that doesn't belong in search results.
+  const otherFilters = Boolean(
+    filters.q.trim() || filters.type || filters.author || searchParams.get('sort') || searchParams.get('view') ||
+      filters.min != null || filters.max != null || filters.availableOnly || filters.saleOnly,
+  );
+  // The e-books page is a page of its own (its own title and a place in search results), not a filtered view of all the books.
+  const ebooksPage = filters.ebookOnly && !otherFilters && !filters.category && !filters.series && !filters.node;
   useSeo(
-    booksListSeo(siteOrigin(), {
+    ebooksPage ? staticSeo('ebooks', siteOrigin()) : booksListSeo(siteOrigin(), {
       categorySlug: filters.category || null,
       categoryName: selectedCategory?.name ?? categoryNode?.name_ar.trim() ?? null,
       seriesName: selectedSeries?.name ?? null,
@@ -102,10 +108,7 @@ export default function BooksPage() {
       nodeName: selectedNode?.name_ar ?? null,
       seoTitle: (nodePage?.node ?? selectedNode ?? categoryNode)?.seo_title ?? null,
       seoDescription: (nodePage?.node ?? selectedNode ?? categoryNode)?.seo_description ?? null,
-      searched: Boolean(
-        filters.q.trim() || filters.type || filters.author || searchParams.get('sort') || searchParams.get('view') ||
-          filters.min != null || filters.max != null || filters.availableOnly || filters.saleOnly || filters.ebookOnly,
-      ),
+      searched: otherFilters || filters.ebookOnly,
     }),
   );
 

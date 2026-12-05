@@ -91,6 +91,20 @@ test('صفحة تصنيف: عنوان التصنيف، والبحث والترت
   expect(h.title).toContain('الصفحة غير موجودة');
 });
 
+test('الكتب الإلكترونية: صفحة قائمة بذاتها (عنوانها ورابطها الأساسي وتتفهرس)، ومع أي بحث أو فلتر تاني noindex', async ({ page }) => {
+  await page.goto('/books?ebook=1');
+  await expect.poll(async () => (await head(page)).title, { timeout: 20_000 }).toContain('الكتب الإلكترونية');
+  const h = await head(page);
+  expect(h.robots).toContain('index, follow');
+  expect(h.canonical).toBe(`${new URL(page.url()).origin}/store/books?ebook=1`);
+  expect(h.description).toContain('الكتب الإلكترونية');
+
+  await page.goto('/books?ebook=1&q=%D9%83%D8%AA%D8%A7%D8%A8');
+  await expect.poll(async () => (await head(page)).robots).toContain('noindex');
+  await page.goto('/books?ebook=1&sort=price-asc');
+  await expect.poll(async () => (await head(page)).robots).toContain('noindex');
+});
+
 test('الصفحات الثابتة: لكل واحدة عنوان ووصف خاص بيها', async ({ page }) => {
   for (const [path, word] of [['/contact', 'تواصل معنا'], ['/policies', 'سياسة المتجر'], ['/categories', 'التصنيفات']] as const) {
     await page.goto(path);
