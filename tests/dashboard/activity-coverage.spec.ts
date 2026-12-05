@@ -2,7 +2,7 @@ import { test, expect, type Page, type Route } from '../fixtures';
 import { signInAsFakeOwner } from '../support/fakeOwner';
 
 // «سجل النشاط» must say how much of the log it shows (it used to read the latest 500 rows and say nothing), offer the rest, name the
-// tables that are not logged (the database's audit_health()), and speak of the tables that joined the log on 2026-12-05 in words.
+// tables that are not logged (the database's audit_health(); silent when all is well), and speak of the tables that joined the log on 2026-12-05 in words.
 // Hermetic: no real sign-in; the view and the health function are answered here, every request is recorded.
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -66,13 +66,12 @@ test('لو كل اللي في الصفحة هو كل السجل: مفيش زرا
   await expect(page.getByTestId('activity-load-more')).toHaveCount(0);
 });
 
-test('شريط التغطية: أخضر لما كل الجداول متسجّلة، وبيقول كام جدول متسجّل وكام مستثنى', async ({ page }) => {
+test('لما كل الجداول متسجّلة: مفيش أي رسالة تغطية في الصفحة (التحذير بس بيظهر لو فيه مشكلة)', async ({ page }) => {
   await setUp(page);
   await page.goto('/activity');
-  const strip = page.getByTestId('audit-health');
-  await expect(strip).toHaveAttribute('data-level', 'ok');
-  await expect(strip).toContainText('56 جدول متسجّل');
-  await expect(strip).toContainText('26 مستثنى عمدًا');
+  await expect(page.locator('tbody tr.table-row').first()).toBeVisible();
+  await expect(page.getByTestId('audit-health')).toHaveCount(0);
+  await expect(page.getByText('السجل بيغطي كل حاجة')).toHaveCount(0);
 });
 
 test('شريط التغطية: أحمر ويسمّي الجداول اللي مش متسجّلة بالعربي', async ({ page }) => {
