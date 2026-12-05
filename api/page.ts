@@ -5,7 +5,7 @@
  *
  * Anything that goes wrong falls back to the plain app HTML, so a page never breaks because of this.
  */
-import { booksListSeo, bookSeo, catalogInitialHtml, itemListLd, injectBookInitialHtml, injectInitialHtml, injectSeo, linksPageSeo, nodePagePath, staticSeo, titleFor, type CatalogPreviewBook, type CatalogPreviewCategory, type LinksPageSeoSource, type Seo, type SeoBook } from '../src/lib/seo';
+import { booksListSeo, bookSeo, catalogInitialHtml, itemListLd, injectBookInitialHtml, injectInitialHtml, injectSeo, linksInitialHtml, linksPageSeo, nodePagePath, physicalOfferFromVariants, staticSeo, titleFor, type CatalogPreviewBook, type CatalogPreviewCategory, type LinksPageSeoSource, type Seo, type SeoBook } from '../src/lib/seo';
 import { APP_SHELL, LEGACY_APP_SHELL, UUID, rest, safeFilterValue, siteOrigin } from './_shared';
 
 export const config = { runtime: 'edge' };
@@ -33,8 +33,8 @@ async function loadBook(id: string): Promise<SeoBook | null | undefined> {
     rest<CatalogRow>(
       `products_public_catalog?select=product_id,title,author,description,cover_url,isbn,category_name,category_slug,min_price,max_price,currency,country_code&product_id=eq.${id}&limit=20`,
     ),
-    rest<{ is_available: boolean | null; country_code: string | null; is_digital: boolean | null }>(
-      `product_variants_public?select=is_available,country_code,is_digital&product_id=eq.${id}&limit=50`,
+    rest<{ is_available: boolean | null; available_stock: number | null; country_code: string | null; is_digital: boolean | null; price: number | null; new_price: number | null; currency: string | null }>(
+      `product_variants_public?select=is_available,available_stock,country_code,is_digital,price,new_price,currency&product_id=eq.${id}&limit=50`,
     ),
   ]);
   if (rows === null) return undefined;
@@ -56,6 +56,7 @@ async function loadBook(id: string): Promise<SeoBook | null | undefined> {
     currency: row.currency,
     inStock: variants ? sameCountry.some((v) => v.is_available) : null,
     hasEbook: variants ? sameCountry.some((v) => v.is_digital && v.is_available) : null,
+    physicalOffer: variants ? physicalOfferFromVariants(variants, row.country_code, row.currency) : null,
   };
 }
 
@@ -189,7 +190,8 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
   if (kind === 'links') {
     // What the dashboard set for the company links page; if the database does not answer, the page's own defaults.
     const rows = await rest<LinksPageSeoSource>('links_page_settings?select=is_enabled,seo_title,seo_description,share_image_url&id=eq.1&limit=1');
-    return { seo: linksPageSeo(rows?.[0] ?? {}, origin), status: 200 };
+    const seo = linksPageSeo(rows?.[0] ?? {}, origin);
+    return { seo, status: 200, initialHtml: linksInitialHtml(seo, origin) };
   }
 
   if (kind === 'home') {

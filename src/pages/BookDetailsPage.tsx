@@ -36,7 +36,7 @@ import BookQrDialog from '@/components/BookQrDialog';
 import BookCover from '@/components/BookCover';
 import ScrollRail from '@/components/ScrollRail';
 import { siteOrigin, useSeo } from '@/hooks/useSeo';
-import { DEFAULT_DESCRIPTION, bookSeo, titleFor } from '@/lib/seo';
+import { DEFAULT_DESCRIPTION, bookSeo, physicalOfferFromVariants, titleFor } from '@/lib/seo';
 import type { ProductVariantItem } from '@/types/store';
 
 type DetailsTab = 'about' | 'specs' | 'reviews';
@@ -127,6 +127,7 @@ export default function BookDetailsPage() {
             maxPrice: product.max_price,
             currency: product.currency,
             inStock: variants.length > 0 ? variants.some((v) => v.is_available) : null,
+            physicalOffer: variantsLoading ? null : physicalOfferFromVariants(variants, 'EG', product.currency),
           },
           siteOrigin(),
         )

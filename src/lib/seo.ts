@@ -286,6 +286,38 @@ export interface SeoBook {
   inStock?: boolean | null;
   /** The book has an e-book copy on sale in this country (unknown = null: nothing is claimed). */
   hasEbook?: boolean | null;
+  /** A purchasable print copy in the canonical market, never a digital in-app price. */
+  physicalOffer?: { price: number; currency: string; inStock: boolean | null } | null;
+}
+
+export interface SeoVariantPrice {
+  is_digital?: boolean | null;
+  is_available?: boolean | null;
+  available_stock?: number | string | null;
+  country_code?: string | null;
+  currency?: string | null;
+  new_price?: number | string | null;
+  display_price?: number | string | null;
+  price?: number | string | null;
+}
+
+export function physicalOfferFromVariants(
+  variants: SeoVariantPrice[],
+  countryCode: string,
+  fallbackCurrency?: string | null,
+): NonNullable<SeoBook['physicalOffer']> | null {
+  const copies = variants.flatMap((variant) => {
+    if (variant.is_digital !== false || variant.country_code !== countryCode) return [];
+    const price = Number(variant.new_price ?? variant.display_price ?? variant.price);
+    const currency = variant.currency || fallbackCurrency;
+    const stock = Number(variant.available_stock ?? 0);
+    const inStock = variant.is_available === true && Number.isFinite(stock) && stock > 0;
+    return Number.isFinite(price) && price > 0 && currency
+      ? [{ price, currency, inStock }]
+      : [];
+  });
+  copies.sort((a, b) => Number(b.inStock === true) - Number(a.inStock === true) || a.price - b.price);
+  return copies[0] ?? null;
 }
 
 export function bookSeo(book: SeoBook, origin: string): Seo {
@@ -294,25 +326,20 @@ export function bookSeo(book: SeoBook, origin: string): Seo {
   const author = book.author?.replace(/\s+/g, ' ').trim();
   const url = absoluteUrl(origin, `/store/book/${book.id}`);
   const image = previewImage(book.coverUrl, origin);
-  const price = book.minPrice && book.minPrice > 0 ? book.minPrice : null;
 
   const description = shorten(
     book.description?.trim() ||
       `اشترِ كتاب «${title}»${author ? ` لـ ${author}` : ''} من دار الفتح للنشر والتوزيع${book.categoryName ? ` — ${book.categoryName.trim()}` : ''}، بنسخ ورقية ورقمية.`,
   );
 
-  let offers: object | undefined;
-  if (price && book.currency) {
-    const availability = book.inStock == null ? undefined : book.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock';
-    const range = book.maxPrice && book.maxPrice > price;
-    offers = {
-      '@type': range ? 'AggregateOffer' : 'Offer',
-      priceCurrency: book.currency,
-      ...(range ? { lowPrice: price, highPrice: book.maxPrice } : { price }),
-      ...(availability ? { availability } : {}),
-      url,
-    };
-  }
+  const offer = book.physicalOffer;
+  const offers = offer ? {
+    '@type': 'Offer',
+    price: offer.price,
+    priceCurrency: offer.currency,
+    ...(offer.inStock == null ? {} : { availability: offer.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' }),
+    url,
+  } : undefined;
 
   const product = {
     '@context': 'https://schema.org',
@@ -369,7 +396,7 @@ export function bookInitialHtml(book: SeoBook, origin: string): string {
     ${author ? `<p>المؤلف: ${escapeHtml(author)}</p>` : ''}
     ${book.isbn?.trim() ? `<p>الرقم الدولي للكتاب: ${escapeHtml(book.isbn.trim())}</p>` : ''}
     ${category ? `<p>التصنيف: ${escapeHtml(category)}</p>` : ''}
-    ${book.minPrice && book.minPrice > 0 && book.currency ? `<p>السعر: ${escapeHtml(String(book.minPrice))} ${escapeHtml(book.currency)}${book.inStock == null ? '' : book.inStock ? ' — متاح' : ' — غير متاح حاليًا'}</p>` : ''}
+    ${book.physicalOffer ? `<p>سعر النسخة الورقية: ${escapeHtml(String(book.physicalOffer.price))} ${escapeHtml(book.physicalOffer.currency)}${book.physicalOffer.inStock == null ? '' : book.physicalOffer.inStock ? ' — متاح' : ' — غير متاح حاليًا'}</p>` : ''}
     <p>${description}</p>
     ${book.hasEbook ? '<p>متوفر أيضًا كتابًا إلكترونيًا يُقرأ داخل تطبيق دار الفتح.</p>' : ''}
     <p>الناشر: ${escapeHtml(SITE_NAME)}</p></article>
@@ -420,6 +447,16 @@ export function injectInitialHtml(html: string, content: string): string {
 
 export function injectBookInitialHtml(html: string, book: SeoBook, origin: string): string {
   return injectInitialHtml(html, bookInitialHtml(book, origin));
+}
+
+/** A link hub still needs readable first-response content when JavaScript is unavailable. */
+export function linksInitialHtml(seo: Seo, origin: string): string {
+  const link = (path: string, label: string) => `<a href="${escapeHtml(absoluteUrl(origin, path))}">${escapeHtml(label)}</a>`;
+  return `<main lang="ar" dir="rtl" style="max-width:760px;margin:2rem auto;padding:1rem;line-height:1.8">
+    <h1>${escapeHtml(SITE_NAME)}</h1>
+    <p>${escapeHtml(seo.description)}</p>
+    <nav aria-label="روابط دار الفتح">${link('/store', 'المتجر')} · ${link('/store/books', 'كل الكتب')} · ${link('/store/books?ebook=1', 'الكتب الإلكترونية')} · ${link('/store/categories', 'التصنيفات')} · ${link('/store/contact', 'تواصل معنا')}</nav>
+  </main>`;
 }
 
 /* ── The <head> tags ───────────────────────────────────────────────── */

@@ -6,7 +6,7 @@ import pageHandler from '../../api/page';
 import sitemapHandler from '../../api/sitemap';
 import robotsHandler from '../../api/robots';
 import llmsHandler from '../../api/llms';
-import { bookSeo, injectSeo, jsonLdText, previewImage, shorten, staticSeo } from '../../src/lib/seo';
+import { bookSeo, injectSeo, jsonLdText, physicalOfferFromVariants, previewImage, shorten, staticSeo } from '../../src/lib/seo';
 
 // The edge functions in /api, run here with a made-up database and index.html (no network, nothing real is read):
 // what a search engine or a link preview is sent for a book, a category and the main pages.
@@ -84,7 +84,7 @@ const jsonLd = (html: string): Record<string, unknown>[] =>
   [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
 
 test('كتاب: عنوان ووصف وصورة مصغّرة ورابط أساسي وبيانات منظمة، وكلها في الـ HTML نفسه', async () => {
-  const world = mockWorld({ products_public_catalog: [BOOK, { ...BOOK, country_code: 'SA', min_price: 40 }], product_variants_public: [{ product_id: ID, is_available: true, country_code: 'EG' }] });
+  const world = mockWorld({ products_public_catalog: [BOOK, { ...BOOK, country_code: 'SA', min_price: 40 }], product_variants_public: [{ product_id: ID, is_available: true, available_stock: 5, is_digital: false, country_code: 'EG', currency: 'EGP', price: 40, new_price: 35 }] });
   try {
     const response = await pageHandler(request(`/api/page?kind=book&id=${ID}`));
     const html = await response.text();
@@ -207,7 +207,7 @@ test('GEO: llms.txt لما قاعدة البيانات واقفة بيرجّع �
 });
 
 test('GEO: بيانات الجهة في الصفحة الرئيسية: عنوان وتواصل وحسابات رسمية، وصفحة الكتاب فيها السعر والناشر نصًا', async () => {
-  const world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: [{ product_id: ID, is_available: true, country_code: 'EG' }] });
+  const world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: [{ product_id: ID, is_available: true, available_stock: 1, is_digital: false, country_code: 'EG', currency: 'EGP', price: 35, new_price: 35 }] });
   try {
     const home = jsonLd(await (await pageHandler(request('/api/page?kind=home'))).text());
     const org = home.find((x) => x['@type'] === 'Organization') as Record<string, any>;
@@ -216,7 +216,7 @@ test('GEO: بيانات الجهة في الصفحة الرئيسية: عنوا�
     expect(org.contactPoint[0].telephone).toBe('+201010848033');
     expect(org.description.length).toBeGreaterThan(60);
     const book = await (await pageHandler(request(`/api/page?kind=book&id=${ID}`))).text();
-    expect(book).toContain('السعر: 35 EGP — متاح');
+    expect(book).toContain('سعر النسخة الورقية: 35 EGP — متاح');
     expect(book).toContain('الناشر: دار الفتح للنشر والتوزيع');
   } finally {
     world.restore();
@@ -422,7 +422,7 @@ test('GEO: robots.txt يسمح صراحة لزواحف الـAI والبحث و�
 });
 
 test('كتاب: مخزون خالص بيتقال في البيانات المنظمة، ومفيش ادعاء لو مش معروف', async () => {
-  let world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: [{ product_id: ID, is_available: false, country_code: 'EG' }] });
+  let world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: [{ product_id: ID, is_available: false, available_stock: 0, is_digital: false, country_code: 'EG', currency: 'EGP', price: 35, new_price: 35 }] });
   try {
     const out = jsonLd(await (await pageHandler(request(`/api/page?kind=book&id=${ID}`))).text())[0] as any;
     expect(out.offers.availability).toBe('https://schema.org/OutOfStock');
@@ -432,9 +432,40 @@ test('كتاب: مخزون خالص بيتقال في البيانات المن�
   world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: 'fail' });
   try {
     const out = jsonLd(await (await pageHandler(request(`/api/page?kind=book&id=${ID}`))).text())[0] as any;
-    expect(out.offers.availability).toBeUndefined();
+    expect(out.offers).toBeUndefined();
   } finally {
     world.restore();
+  }
+});
+
+test('بيانات البيع لا تخلط سعر الكتاب الإلكتروني بالورقي ولا تعلن سعرًا رقميًا كشراء مباشر', async () => {
+  const variants = [
+    { product_id: ID, is_available: true, is_digital: true, country_code: 'EG', currency: 'EGP', price: 9, new_price: 9 },
+    { product_id: ID, is_available: false, available_stock: 0, is_digital: false, country_code: 'EG', currency: 'EGP', price: 50, new_price: 50 },
+    { product_id: ID, is_available: true, available_stock: 4, is_digital: false, country_code: 'EG', currency: 'EGP', price: 80, new_price: 75 },
+    { product_id: ID, is_available: true, available_stock: 3, is_digital: false, country_code: 'SA', currency: 'SAR', price: 12, new_price: 12 },
+  ];
+  const world = mockWorld({ products_public_catalog: [{ ...BOOK, min_price: 9, max_price: 80 }], product_variants_public: variants });
+  try {
+    const html = await (await pageHandler(request(`/api/page?kind=book&id=${ID}`))).text();
+    const product = jsonLd(html)[0] as any;
+    expect(product.offers).toMatchObject({ '@type': 'Offer', price: 75, priceCurrency: 'EGP', availability: 'https://schema.org/InStock' });
+    expect(html).toContain('سعر النسخة الورقية: 75 EGP — متاح');
+    expect(html).toContain('متوفر أيضًا كتابًا إلكترونيًا');
+    expect(html).not.toContain('lowPrice');
+    expect(physicalOfferFromVariants(variants, 'SA')).toMatchObject({ price: 12, currency: 'SAR' });
+    expect(physicalOfferFromVariants([{ ...variants[2], available_stock: 0 }], 'EG')?.inStock).toBe(false);
+  } finally {
+    world.restore();
+  }
+
+  const digitalOnly = mockWorld({ products_public_catalog: [{ ...BOOK, min_price: 9, max_price: 9 }], product_variants_public: [variants[0]] });
+  try {
+    const html = await (await pageHandler(request(`/api/page?kind=book&id=${ID}`))).text();
+    expect((jsonLd(html)[0] as any).offers).toBeUndefined();
+    expect(html).not.toContain('سعر النسخة الورقية:');
+  } finally {
+    digitalOnly.restore();
   }
 });
 
@@ -607,6 +638,9 @@ test('الصفحة المجمعة (/): عنوانها ووصفها وصورته�
     expect(meta(html, 'name', 'robots')).toContain('index');
     expect(response.headers.get('x-robots-tag')).toBeNull();
     expect(world.queries.join(' ')).toContain('links_page_settings');
+    expect(html).toContain('<div id="root"><main lang="ar" dir="rtl"');
+    expect(html).toContain('كل حساباتنا ومتجرنا وتطبيقنا في مكان واحد');
+    expect(html).toContain('href="https://darolfath.com/store/books?ebook=1"');
   } finally {
     world.restore();
   }
@@ -645,9 +679,20 @@ test('الصفحة المجمعة (/): عنوانها ووصفها وصورته�
     const html = await (await pageHandler(request('/api/page?kind=links'))).text();
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).not.toContain('<img src=x onerror');
+    expect(html).toContain('&lt;/title&gt;&lt;img src=x onerror=alert(2)&gt;');
   } finally {
     world.restore();
   }
+});
+
+test('الرابط القديم المؤكد للكتاب يسبق تحويل كل المنتجات إلى الفهرس', () => {
+  const config = JSON.parse(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../vercel.json'), 'utf8'));
+  const old = 'https://darolfath.com/ar/product/all/%E2%81%A8%E2%80%AB%D8%B3%D9%84%D8%B3%D9%84%D8%A9-%D8%A7%D9%84%D9%86%D8%AD%D9%88-%D8%A8%D9%8A%D9%86-%D9%8A%D8%AF%D9%8A%D9%83-%E2%80%AB10-%D9%83%D8%AA%D8%A8%E2%81%A9';
+  const exact = config.redirects.findIndex((entry: { source: string }) => entry.source === new URL(old).pathname);
+  const generic = config.redirects.findIndex((entry: { source: string }) => entry.source === '/ar/product/all/:slug*');
+  expect(exact).toBeGreaterThanOrEqual(0);
+  expect(exact).toBeLessThan(generic);
+  expect(config.redirects[exact]).toMatchObject({ destination: '/store/book/afc284fe-3cfd-4156-905f-ae6e54bb0b0a', permanent: true });
 });
 
 test('الدومين: نسخة Vercel والدومين الرسمي يشيران إلى العنوان الأساسي', async () => {

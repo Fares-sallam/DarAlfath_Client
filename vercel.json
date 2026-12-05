@@ -84,6 +84,7 @@
     { "source": "/store/links", "destination": "/", "permanent": true },
     { "source": "/shop", "destination": "/store/books", "permanent": true },
     { "source": "/contact-us", "destination": "/store/contact", "permanent": true },
+    { "source": "/ar/product/all/%E2%81%A8%E2%80%AB%D8%B3%D9%84%D8%B3%D9%84%D8%A9-%D8%A7%D9%84%D9%86%D8%AD%D9%88-%D8%A8%D9%8A%D9%86-%D9%8A%D8%AF%D9%8A%D9%83-%E2%80%AB10-%D9%83%D8%AA%D8%A8%E2%81%A9", "destination": "/store/book/afc284fe-3cfd-4156-905f-ae6e54bb0b0a", "permanent": true },
     { "source": "/product/all/:slug*", "destination": "/store/books", "permanent": true },
     { "source": "/ar/shop", "destination": "/store/books", "permanent": true },
     { "source": "/en/shop", "destination": "/store/books", "permanent": true },
