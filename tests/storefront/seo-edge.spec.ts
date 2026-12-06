@@ -695,6 +695,29 @@ test('الرابط القديم المؤكد للكتاب يسبق تحويل ك
   expect(config.redirects[exact]).toMatchObject({ destination: '/store/book/afc284fe-3cfd-4156-905f-ae6e54bb0b0a', permanent: true });
 });
 
+test('الروابط القديمة للكتب: كل كتاب له تحويل دائم لصفحته بالأسلوب الثلاثي (/ar و/en وبدون لغة)، قبل التحويل العام، بدون تكرار', () => {
+  const config = JSON.parse(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../vercel.json'), 'utf8'));
+  const redirects: { source: string; destination: string; permanent: boolean }[] = config.redirects;
+  const bookRules = redirects.filter((r) => /^\/store\/book\/[0-9a-f-]{36}$/.test(r.destination) && /\/product\/all\//.test(r.source));
+  expect(bookRules.length).toBeGreaterThan(250);
+  expect(new Set(redirects.map((r) => r.source)).size).toBe(redirects.length);
+  const firstGeneric = Math.min(...['/product/all/:slug*', '/ar/product/all/:slug*', '/en/product/all/:slug*'].map((s) => redirects.findIndex((r) => r.source === s)));
+  for (const rule of bookRules) {
+    expect(rule.permanent).toBe(true);
+    expect(redirects.indexOf(rule)).toBeLessThan(firstGeneric);
+  }
+  // Every book appears under the three prefixes, always to the same page.
+  const bySlug = new Map<string, Set<string>>();
+  for (const rule of bookRules) {
+    const slug = rule.source.replace(/^(\/ar|\/en)?\/product\/all\//, '');
+    bySlug.set(slug, (bySlug.get(slug) ?? new Set()).add(`${rule.source.startsWith('/ar') ? 'ar' : rule.source.startsWith('/en') ? 'en' : ''}>${rule.destination}`));
+  }
+  for (const [, forms] of bySlug) {
+    expect(forms.size).toBe(3);
+    expect(new Set([...forms].map((f) => f.split('>')[1])).size).toBe(1);
+  }
+});
+
 test('الدومين: نسخة Vercel والدومين الرسمي يشيران إلى العنوان الأساسي', async () => {
   let world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: [] }, { VERCEL_PROJECT_PRODUCTION_URL: 'darolfath.com' });
   try {
