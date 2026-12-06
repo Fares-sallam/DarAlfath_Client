@@ -3,6 +3,7 @@ import Header from '@/components/Header';
 import AnnouncementBar from '@/components/AnnouncementBar';
 import CategoryBar from '@/components/CategoryBar';
 import Footer from '@/components/Footer';
+import OrderEditBanner from '@/components/OrderEditBanner';
 import AppearanceStyle from '@/components/AppearanceStyle';
 import DisplayStyle from '@/components/DisplayStyle';
 import DisplayPreviewBridge from '@/components/DisplayPreviewBridge';
@@ -26,6 +27,7 @@ export default function StoreLayout() {
       <Header settings={safeSettings} />
       <AnnouncementBar />
       <CategoryBar />
+      <OrderEditBanner />
       <main className="container page-shell"><Outlet /></main>
       <Footer settings={safeSettings} />
     </div>

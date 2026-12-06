@@ -11,6 +11,8 @@ import CartPage from '@/pages/CartPage';
 import CheckoutPage from '@/pages/CheckoutPage';
 import AccountPage from '@/pages/AccountPage';
 import OrdersPage from '@/pages/OrdersPage';
+import OrderEditPage from '@/pages/OrderEditPage';
+import { LeaveForOrderEdit } from '@/components/OrderEditBanner';
 import DownloadsPage from '@/pages/DownloadsPage';
 import PoliciesPage from '@/pages/PoliciesPage';
 import ContactPage from '@/pages/ContactPage';
@@ -49,11 +51,12 @@ export default function App({ mode }: { mode: 'store' | 'links' }) {
         <Route path="departments" element={<DepartmentsPage />} />
         <Route path="book/:productId" element={<BookDetailsPage />} />
         <Route path="wishlist" element={<WishlistPage />} />
-        <Route path="cart" element={<CartPage />} />
-        <Route path="checkout" element={<CheckoutPage />} />
+        <Route path="cart" element={<LeaveForOrderEdit><CartPage /></LeaveForOrderEdit>} />
+        <Route path="checkout" element={<LeaveForOrderEdit><CheckoutPage /></LeaveForOrderEdit>} />
         <Route path="payment/result" element={<PaymentResultPage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="account/orders" element={<OrdersPage />} />
+        <Route path="account/orders/:orderId/edit" element={<OrderEditPage />} />
         <Route path="account/downloads" element={<DownloadsPage />} />
         <Route path="policies" element={<PoliciesPage />} />
         <Route path="contact" element={<ContactPage />} />

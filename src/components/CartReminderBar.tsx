@@ -14,10 +14,10 @@ const read = () => { try { return sessionStorage.getItem(DISMISS_KEY) === '1'; }
  * (إدارة الكوبونات والخصم ← تذكير السلة); never drawn on the dashboard's preview.
  */
 export default function CartReminderBar() {
-  const { items, count, subtotal, currencySymbol } = useCart();
+  const { items, count, subtotal, currencySymbol, editing } = useCart();
   const on = useCartReminderOnSite();
   const [dismissed, setDismissed] = useState(read);
-  if (!on || dismissed || items.length === 0 || isPreviewMode()) return null;
+  if (!on || dismissed || editing || items.length === 0 || isPreviewMode()) return null;
   const close = () => { try { sessionStorage.setItem(DISMISS_KEY, '1'); } catch { /* the strip just comes back next page */ } setDismissed(true); };
   const value = `${Math.round(subtotal * 100) / 100} ${currencySymbol}`;
   return (

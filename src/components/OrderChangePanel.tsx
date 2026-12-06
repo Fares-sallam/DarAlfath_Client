@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Loader2, Lock, Pencil, Undo2, X } from 'lucide-react';
-import { EGYPT_GOVERNORATES, EGYPT_REGIONS } from '@/data/egyptRegions';
+import { BookOpen, Loader2, Lock, Pencil, Undo2, X } from 'lucide-react';
+import DeliveryFields from '@/components/DeliveryFields';
 import { formatMoney, useStoreSettings } from '@/hooks/useStorefront';
 import { ORDER_CAPS_KEY } from '@/hooks/useOrderCaps';
 import {
   CANCEL_CONTACT_LABEL,
-  DELIVERY_LABELS,
   cancelMessage,
   changeErrorText,
   deliveryFromAddress,
@@ -19,6 +18,7 @@ import {
   type DeliveryField,
   type OrderCaps,
 } from '@/lib/orderChange';
+import { mergeOrderLines } from '@/lib/orderEdit';
 import { editOrderDelivery, quoteShipping, requestOrderChange, withdrawOrderChange, type ShippingQuote } from '@/lib/orderChangeApi';
 import { showToast } from '@/lib/toast';
 import type { StorefrontOrder } from '@/lib/storefrontOrders';
@@ -69,12 +69,6 @@ function EditDialog({ order, currency, onClose, onSaved }: { order: StorefrontOr
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
 
-  const cities = useMemo(() => {
-    const list = EGYPT_REGIONS[form.governorate] ?? [];
-    // a city the order already has but the list does not know stays pickable
-    return form.city && !list.includes(form.city) ? [form.city, ...list] : list;
-  }, [form.governorate, form.city]);
-
   // the governorate decides the shipping: show what the new one would cost before anything is saved
   useEffect(() => {
     if (!form.governorate || form.governorate === start.governorate) {
@@ -87,9 +81,6 @@ function EditDialog({ order, currency, onClose, onSaved }: { order: StorefrontOr
       .catch(() => { if (alive) setQuote(null); });
     return () => { alive = false; };
   }, [form.governorate, start.governorate, order.id]);
-
-  const set = (key: DeliveryField, value: string) =>
-    setForm((f) => ({ ...f, [key]: value, ...(key === 'governorate' ? { city: '' } : {}) }));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -114,34 +105,10 @@ function EditDialog({ order, currency, onClose, onSaved }: { order: StorefrontOr
     }
   };
 
-  const field = (key: DeliveryField, input: ReactNode) => (
-    <label className={`checkout-field${errors[key] ? ' checkout-field--error' : ''}`}>
-      <span>{DELIVERY_LABELS[key]}{key === 'notes' ? ' (اختياري)' : ' *'}</span>
-      {input}
-      {errors[key] && <small className="oc-field-error" role="alert">{errors[key]}</small>}
-    </label>
-  );
-
   return (
     <Dialog title={`تعديل الطلب ${order.id}`} testId="order-edit-dialog" onClose={onClose}>
       <form className="oc-form" onSubmit={submit} noValidate>
-        <div className="oc-grid">
-          {field('name', <input data-testid="oc-name" value={form.name} onChange={(e) => set('name', e.target.value)} autoComplete="name" />)}
-          {field('phone', <input data-testid="oc-phone" value={form.phone} onChange={(e) => set('phone', e.target.value)} autoComplete="tel" inputMode="tel" dir="ltr" />)}
-          {field('governorate',
-            <select data-testid="oc-governorate" value={form.governorate} onChange={(e) => set('governorate', e.target.value)}>
-              <option value="">اختر المحافظة</option>
-              {EGYPT_GOVERNORATES.map((g) => <option key={g} value={g}>{g}</option>)}
-              {form.governorate && !EGYPT_GOVERNORATES.includes(form.governorate) && <option value={form.governorate}>{form.governorate}</option>}
-            </select>)}
-          {field('city',
-            <select data-testid="oc-city" value={form.city} onChange={(e) => set('city', e.target.value)} disabled={!form.governorate}>
-              <option value="">{form.governorate ? 'اختر المدينة' : 'اختر المحافظة أولًا'}</option>
-              {cities.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>)}
-        </div>
-        {field('street', <input data-testid="oc-street" value={form.street} onChange={(e) => set('street', e.target.value)} placeholder="الشارع، رقم المبنى، الدور، علامة مميزة" autoComplete="street-address" />)}
-        {field('notes', <textarea data-testid="oc-notes" value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="أي تفاصيل تساعد المندوب" />)}
+        <DeliveryFields form={form} errors={errors} onChange={setForm} />
 
         {quote && (
           <p className="oc-quote" data-testid="oc-quote">
@@ -188,7 +155,7 @@ function RequestDialog({ order, onClose, onSent }: { order: StorefrontOrder; onC
   return (
     <Dialog title={`طلب تعديل الطلب ${order.id}`} testId="order-request-dialog" onClose={onClose}>
       <form className="oc-form" onSubmit={submit} noValidate>
-        <p className="oc-hint">الطلب اتأكد، فالتعديل محتاج موافقتنا. اكتب إيه اللي عايز تغيّره، ولما نوافق هتقدر تعدّله بنفسك على نفس الطلب.</p>
+        <p className="oc-hint">الطلب اتأكد، فالتعديل محتاج موافقتنا. اكتب إيه اللي عايز تغيّره (العنوان، أو كتب تضيفها أو تشيلها)، ولما نوافق هتقدر تعدّله بنفسك على نفس الطلب.</p>
         <label className="checkout-field">
           <span>إيه اللي عايز تغيّره؟ *</span>
           <textarea
@@ -196,7 +163,7 @@ function RequestDialog({ order, onClose, onSent }: { order: StorefrontOrder; onC
             value={message}
             maxLength={500}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="مثلًا: تغيير العنوان أو رقم الموبايل أو الاسم..."
+            placeholder="مثلًا: تغيير العنوان أو إضافة كتاب أو حذف كتاب..."
           />
           <small className="oc-counter">{message.length}/500</small>
         </label>
@@ -220,8 +187,11 @@ function RequestDialog({ order, onClose, onSent }: { order: StorefrontOrder; onC
 export default function OrderChangePanel({ order, caps, currency }: { order: StorefrontOrder; caps: OrderCaps | undefined; currency: string }) {
   const { data: settings } = useStoreSettings();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [dialog, setDialog] = useState<'edit' | 'request' | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
+  // the books can be edited from the site unless an e-book (or an old line with no edition) is in the order; the server checks too
+  const booksEditable = useMemo(() => mergeOrderLines(order.order_items) !== null, [order.order_items]);
 
   if (!caps || caps.stage === 'closed') return null;
 
@@ -261,9 +231,14 @@ export default function OrderChangePanel({ order, caps, currency }: { order: Sto
       )}
 
       <div className="oc-actions">
+        {showEdit && booksEditable && (
+          <button type="button" className="primary-button oc-btn" onClick={() => navigate(`/account/orders/${encodeURIComponent(order.id)}/edit`)} data-testid="order-edit-books-btn">
+            <BookOpen size={15} /> تعديل الكتب والطلب
+          </button>
+        )}
         {showEdit && (
           <button type="button" className="ghost-button oc-btn" onClick={() => setDialog('edit')} data-testid="order-edit-btn">
-            <Pencil size={15} /> تعديل الطلب
+            <Pencil size={15} /> {booksEditable ? 'تعديل بيانات التوصيل' : 'تعديل الطلب'}
           </button>
         )}
         {showRequest && (

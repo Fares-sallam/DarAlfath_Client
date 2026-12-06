@@ -141,6 +141,44 @@ test('اللي اتوافق عليه: المهلة اللي فاضلة، وال�
   await expect(card(page, 'ORD-C1').getByTestId('change-approve')).toHaveCount(0);
 });
 
+test('اللي العميل غيّره في كتب الطلب: كتاب اتضاف وكتاب اتشال وكمية اتغيّرت، والإجمالي قبل وبعد، والعنوان معاهم', async ({ page }) => {
+  const A = { variant_id: 'v1', product_id: 'p1', title: 'كتاب أ', variant_name: 'ورقي', quantity: 2, total: 200 };
+  const B = { variant_id: 'v2', product_id: 'p2', title: 'كتاب ب', variant_name: 'ورقي', quantity: 1, total: 150 };
+  const C = { variant_id: 'v3', product_id: 'p3', title: 'كتاب ج', variant_name: 'مجلد', quantity: 2, total: 160 };
+  await setUp(page, {
+    rows: [
+      row('u2', 'ORD-U2', 'used', {
+        decided_at: '2026-12-01T12:00:00Z', used_at: '2026-12-01T13:00:00Z', expires_at: inHours(5),
+        changes: {
+          before: { street: 'شارع قديم' }, after: { street: 'شارع جديد 7' },
+          items: { before: [A, B], after: [{ ...A, quantity: 3, total: 300 }, C] },
+          totals: { before: 400, after: 610 },
+        },
+      }),
+      // an approval used without really changing anything (the books went back as they were): nothing to list
+      row('u3', 'ORD-U3', 'used', {
+        decided_at: '2026-12-01T12:00:00Z', used_at: '2026-12-01T13:00:00Z', expires_at: inHours(5),
+        changes: { before: {}, after: {}, items: { before: [A], after: [A] }, totals: { before: 400, after: 400 } },
+      }),
+    ],
+  });
+  await openApprovals(page);
+  await page.getByTestId('change-tab-answered').click();
+  const diff = card(page, 'ORD-U2').getByTestId('change-diff');
+  const books = diff.getByTestId('change-books').locator('li');
+  await expect(books).toHaveCount(3);
+  await expect(books.nth(0)).toHaveText('أضاف كتاب ج (مجلد) × 2');
+  await expect(books.nth(0)).toHaveAttribute('data-kind', 'added');
+  await expect(books.nth(1)).toHaveText('شال كتاب ب (ورقي) (كان × 1)');
+  await expect(books.nth(1)).toHaveAttribute('data-kind', 'removed');
+  await expect(books.nth(2)).toHaveText('كتاب أ (ورقي): الكمية من 2 إلى 3');
+  await expect(diff.getByTestId('change-totals')).toContainText(/٤٠٠/);
+  await expect(diff.getByTestId('change-totals')).toContainText(/٦١٠/);
+  await expect(diff).toContainText('شارع قديم');
+  await expect(diff).toContainText('شارع جديد 7');
+  await expect(card(page, 'ORD-U3').getByTestId('change-diff')).toHaveCount(0);
+});
+
 test('لو مفيش طلبات: الصفحة بتقول كده، ومفيش عدّاد', async ({ page }) => {
   await setUp(page, { rows: [] });
   await openApprovals(page);

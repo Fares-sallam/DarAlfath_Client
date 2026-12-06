@@ -123,3 +123,46 @@ html.dark .oc-form .checkout-field select { background: var(--surface-2, #00254f
   .oc-btn--cancel { margin-inline-start: 0; }
   .oc-actions .oc-btn { flex: 1 1 100%; justify-content: center; }
 }
+
+/* ── Editing the books of an order: the page, and the strip that follows the customer through the store meanwhile ── */
+.oe {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: 20px;
+  align-items: start;
+}
+.oe-books, .oe-delivery { min-width: 0; }
+.oe-books { grid-column: 1; display: grid; gap: 12px; }
+.oe-delivery { grid-column: 1; display: grid; gap: 10px; padding-top: 6px; }
+.oe-summary { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 96px; display: grid; gap: 10px; }
+.oe-books__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.oe h2 { margin: 0; font-size: 17px; line-height: 1.4; }
+.oe-empty { padding: 18px; border: 1px dashed var(--line); border-radius: 18px; background: var(--surface); }
+.oe-empty p { margin: 0 0 6px; }
+.oe-moved { display: block; margin-top: 4px; color: var(--price-was, #c2410c); font-size: 12.5px; font-weight: 700; }
+.oe-moved del { opacity: 0.7; }
+.oe-was { color: var(--muted); font-size: 13.5px; }
+.oe-agree { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-weight: 700; cursor: pointer; }
+.oe-actions { flex-direction: column; }
+.oe-actions .primary-button, .oe-actions .ghost-button { width: 100%; justify-content: center; }
+.oe-actions .primary-button[disabled] { opacity: 0.55; cursor: not-allowed; }
+
+.oe-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px max(16px, calc((100vw - 1180px) / 2));
+  border-block: 1px solid color-mix(in oklab, var(--gold) 45%, var(--line));
+  background: color-mix(in oklab, var(--gold) 16%, var(--surface));
+  color: var(--text);
+  font-size: 14px;
+}
+.oe-banner p { margin: 0; flex: 1 1 260px; line-height: 1.6; }
+.oe-banner__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.oe-banner__actions .primary-button, .oe-banner__actions .ghost-button { min-height: 38px; padding: 6px 16px; font-size: 13.5px; }
+
+@media (max-width: 860px) {
+  .oe { grid-template-columns: 1fr; }
+  .oe-summary { grid-column: 1; grid-row: auto; position: static; }
+}
