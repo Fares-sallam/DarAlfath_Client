@@ -42,6 +42,12 @@ async function loadBook(id: string): Promise<SeoBook | null | undefined> {
   // The store's home market first (prices differ by country); any other country otherwise.
   const row = rows.find((r) => r.country_code === 'EG') ?? rows[0];
   const sameCountry = (variants ?? []).filter((v) => v.country_code === row.country_code);
+  const related = row.category_slug
+    ? await rest<{ product_id: string; title: string }>(
+        `products_public_catalog?select=product_id,title&category_slug=eq.${encodeURIComponent(row.category_slug)}&country_code=eq.${encodeURIComponent(row.country_code)}&product_id=neq.${id}&order=title.asc&limit=8`,
+        1500,
+      )
+    : null;
   return {
     id: row.product_id,
     title: row.title,
@@ -57,6 +63,7 @@ async function loadBook(id: string): Promise<SeoBook | null | undefined> {
     inStock: variants ? sameCountry.some((v) => v.is_available) : null,
     hasEbook: variants ? sameCountry.some((v) => v.is_digital && v.is_available) : null,
     physicalOffer: variants ? physicalOfferFromVariants(variants, row.country_code, row.currency) : null,
+    related: related?.map((r) => ({ id: r.product_id, title: r.title })) ?? null,
   };
 }
 

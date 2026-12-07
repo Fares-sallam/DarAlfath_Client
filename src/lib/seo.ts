@@ -288,6 +288,8 @@ export interface SeoBook {
   hasEbook?: boolean | null;
   /** A purchasable print copy in the canonical market, never a digital in-app price. */
   physicalOffer?: { price: number; currency: string; inStock: boolean | null } | null;
+  /** A few other books of the same category (internal links for crawlers and readers). */
+  related?: { id: string; title: string }[] | null;
 }
 
 export interface SeoVariantPrice {
@@ -320,6 +322,86 @@ export function physicalOfferFromVariants(
   return copies[0] ?? null;
 }
 
+/* ── Book titles and descriptions: what a searcher reads before clicking ─ */
+
+/** Short brand used when the full site name would push the title past what a result shows. */
+const SHORT_BRAND = 'دار الفتح';
+const MAX_TITLE = 68;
+/** Words that already tell a searcher what the thing is (no "كتاب" is added before them). */
+const KIND_WORDS = /(كتاب|كتب|سلسلة|موسوعة|كروت|مجموعة|حقيبة|سجل|دفتر|مطوية|قصص|حكايات|لون|أنشطة|الأنشطة|دليل|معجم|مصحف|تدريبات|أذكار)/;
+const norm = (word: string) => word.replace(/^ال/, '');
+
+/** Plain text for a search result: no emoji or bullets, no stretched letters, no wrapping quotes, one space between words. */
+export function plainText(text: string | null | undefined): string {
+  return (text ?? '')
+    .replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}\u{2B50}\u{2705}]/gu, ' ')
+    .replace(/ـ/g, '')
+    .replace(/[\s ]+/g, ' ')
+    .replace(/^[\s"'“”«»]+|[\s"'“”«»]+$/g, '')
+    .trim();
+}
+
+/** Cut at the end of a sentence or clause when there is one in range, otherwise at a word. */
+function cutAtClause(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const window = text.slice(0, max);
+  const stop = Math.max(window.lastIndexOf('. '), window.lastIndexOf('، '), window.lastIndexOf('؛ '), window.lastIndexOf(': '), window.lastIndexOf('! '), window.lastIndexOf('؟ '));
+  if (stop >= max * 0.6) return `${window.slice(0, stop).replace(/[\s،,.:؛;-]+$/, '')}.`;
+  return shorten(text, max);
+}
+
+/** A category is worth showing next to a title only when it says something the title doesn't already. */
+function categoryAdds(title: string, category: string): boolean {
+  if (category === '' || /^(إصدارات|متنوع)/.test(category)) return false;
+  const titleWords = new Set(title.split(' ').map(norm));
+  return !category.split(' ').some((word) => word.length > 2 && titleWords.has(norm(word)));
+}
+
+/** "كتاب X (التصنيف) — دار الفتح للنشر والتوزيع": a descriptive title that still fits in a result. */
+export function bookTitleFor(book: Pick<SeoBook, 'title' | 'categoryName'>): string {
+  const title = plainText(book.title);
+  const kind = KIND_WORDS.test(title) ? '' : 'كتاب ';
+  const category = plainText(book.categoryName);
+  const addsInfo = categoryAdds(title, category);
+  const withCategory = addsInfo ? `${kind}${title} (${category})` : `${kind}${title}`;
+  const attempts = [
+    `${withCategory} — ${SITE_NAME}`,
+    `${withCategory} — ${SHORT_BRAND}`,
+    `${kind}${title} — ${SHORT_BRAND}`,
+    `${title} — ${SHORT_BRAND}`,
+  ];
+  return attempts.find((candidate) => candidate.length <= MAX_TITLE) ?? title;
+}
+
+/** About 150 characters that say what the book is, who wrote it, where it sits and what it costs, from the facts the store has. */
+export function bookDescriptionFor(book: Pick<SeoBook, 'title' | 'author' | 'description' | 'categoryName' | 'physicalOffer'>): string {
+  const title = plainText(book.title);
+  const own = plainText(book.description);
+  const kind = KIND_WORDS.test(title) ? '' : 'كتاب ';
+  // A long text of its own: keep it, but open with the title when it doesn't, so volumes that share one text still read differently.
+  if (own.length >= 110) return cutAtClause(own.includes(title) ? own : `${title}: ${own}`, 155);
+  const category = plainText(book.categoryName);
+  const author = plainText(book.author);
+  const place = categoryAdds(title, category) ? ` من ${category}` : '';
+  // What the owner wrote, minus a repeat of the title it may start with.
+  const extra = (own.startsWith(title) ? own.slice(title.length) : own === title ? '' : own).replace(/^[\s\-–—:،.]+|[.\s]+$/g, '');
+  const offer = book.physicalOffer;
+  const price = offer && offer.currency === 'EGP' && offer.price > 0 ? `متوفر بسعر ${Number(offer.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} جنيه. ` : '';
+  return cutAtClause(`${kind}${title}${place}${author ? `، تأليف ${author}` : ''}.${extra ? ` ${extra}.` : ''} ${price}شحن لجميع المحافظات من ${SITE_NAME}.`.replace(/\s+/g, ' '), 160);
+}
+
+/** A readable summary sentence for the first response, built only from facts the store holds. */
+export function bookSummaryFor(book: Pick<SeoBook, 'title' | 'author' | 'categoryName' | 'hasEbook' | 'physicalOffer'>): string {
+  const title = plainText(book.title);
+  const kind = KIND_WORDS.test(title) ? '' : 'كتاب ';
+  const category = plainText(book.categoryName);
+  const author = plainText(book.author);
+  const parts = [`${kind}${title}${category ? ` من ${category}` : ''}${author ? `، تأليف ${author}` : ''}، من إصدارات ${SITE_NAME}.`];
+  const formats = [book.physicalOffer ? 'نسخة ورقية' : '', book.hasEbook ? 'نسخة إلكترونية تُقرأ داخل تطبيق دار الفتح' : ''].filter(Boolean);
+  if (formats.length) parts.push(`متوفر في ${formats.join(' و')}، مع شحن لجميع المحافظات.`);
+  return parts.join(' ');
+}
+
 export function bookSeo(book: SeoBook, origin: string): Seo {
   // One space between words, whatever the database has (a stray double space is common in titles).
   const title = book.title.replace(/\s+/g, ' ').trim();
@@ -327,10 +409,7 @@ export function bookSeo(book: SeoBook, origin: string): Seo {
   const url = absoluteUrl(origin, `/store/book/${book.id}`);
   const image = previewImage(book.coverUrl, origin);
 
-  const description = shorten(
-    book.description?.trim() ||
-      `اشترِ كتاب «${title}»${author ? ` لـ ${author}` : ''} من دار الفتح للنشر والتوزيع${book.categoryName ? ` — ${book.categoryName.trim()}` : ''}، بنسخ ورقية ورقمية.`,
-  );
+  const description = bookDescriptionFor(book);
 
   const offer = book.physicalOffer;
   const offers = offer ? {
@@ -368,7 +447,7 @@ export function bookSeo(book: SeoBook, origin: string): Seo {
   ]);
 
   return {
-    title: titleFor(title),
+    title: bookTitleFor(book),
     description,
     path: `/store/book/${book.id}`,
     image,
@@ -380,7 +459,9 @@ export function bookSeo(book: SeoBook, origin: string): Seo {
 /** A readable first response for visitors and crawlers without JavaScript. React replaces this on load. */
 export function bookInitialHtml(book: SeoBook, origin: string): string {
   const title = escapeHtml(book.title.trim());
-  const description = escapeHtml(book.description?.trim() || `كتاب ${book.title.trim()} من ${SITE_NAME}.`);
+  const description = escapeHtml(plainText(book.description) || `كتاب ${book.title.trim()} من ${SITE_NAME}.`);
+  const summary = escapeHtml(bookSummaryFor(book));
+  const related = (book.related ?? []).filter((other) => other.id !== book.id).slice(0, 8);
   const author = book.author?.trim();
   const category = book.categoryName?.trim();
   const cover = previewImage(book.coverUrl, origin);
@@ -397,9 +478,11 @@ export function bookInitialHtml(book: SeoBook, origin: string): string {
     ${book.isbn?.trim() ? `<p>الرقم الدولي للكتاب: ${escapeHtml(book.isbn.trim())}</p>` : ''}
     ${category ? `<p>التصنيف: ${escapeHtml(category)}</p>` : ''}
     ${book.physicalOffer ? `<p>سعر النسخة الورقية: ${escapeHtml(String(book.physicalOffer.price))} ${escapeHtml(book.physicalOffer.currency)}${book.physicalOffer.inStock == null ? '' : book.physicalOffer.inStock ? ' — متاح' : ' — غير متاح حاليًا'}</p>` : ''}
+    <p>${summary}</p>
     <p>${description}</p>
     ${book.hasEbook ? '<p>متوفر أيضًا كتابًا إلكترونيًا يُقرأ داخل تطبيق دار الفتح.</p>' : ''}
     <p>الناشر: ${escapeHtml(SITE_NAME)}</p></article>
+    ${related.length ? `<section aria-label="كتب أخرى من نفس التصنيف"><h2>كتب أخرى${category ? ` من ${escapeHtml(category)}` : ''}</h2><ul>${related.map((other) => `<li><a href="${escapeHtml(absoluteUrl(origin, `/store/book/${other.id}`))}">${escapeHtml(plainText(other.title))}</a></li>`).join('')}</ul></section>` : ''}
   </main>`;
 }
 

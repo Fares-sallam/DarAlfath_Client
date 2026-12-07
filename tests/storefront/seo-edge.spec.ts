@@ -6,7 +6,7 @@ import pageHandler from '../../api/page';
 import sitemapHandler from '../../api/sitemap';
 import robotsHandler from '../../api/robots';
 import llmsHandler from '../../api/llms';
-import { bookSeo, injectSeo, jsonLdText, physicalOfferFromVariants, previewImage, shorten, staticSeo } from '../../src/lib/seo';
+import { bookDescriptionFor, bookSeo, bookTitleFor, bookInitialHtml, injectSeo, jsonLdText, physicalOfferFromVariants, previewImage, shorten, staticSeo } from '../../src/lib/seo';
 
 // The edge functions in /api, run here with a made-up database and index.html (no network, nothing real is read):
 // what a search engine or a link preview is sent for a book, a category and the main pages.
@@ -92,11 +92,14 @@ test('كتاب: عنوان ووصف وصورة مصغّرة ورابط أساس�
     expect(response.headers.get('cache-control')).toContain('s-maxage');
 
     expect(html.match(/<title>/g)).toHaveLength(1);
-    expect(html).toContain(`<title>${BOOK.title} — دار الفتح للنشر والتوزيع</title>`);
+    const titleTag = html.match(/<title>([^<]*)<\/title>/)![1];
+    expect(titleTag).toContain(BOOK.title);
+    expect(titleTag.startsWith('كتاب ')).toBe(true);
+    expect(titleTag.length).toBeLessThanOrEqual(68);
     expect(html.match(/name="description"/g)).toHaveLength(1);
     expect(meta(html, 'name', 'description')).toContain('هذا الإصدار مصمم بعناية');
     expect(meta(html, 'name', 'description')!.length).toBeLessThanOrEqual(160);
-    expect(meta(html, 'property', 'og:title')).toBe(`${BOOK.title} — دار الفتح للنشر والتوزيع`);
+    expect(meta(html, 'property', 'og:title')).toBe(titleTag);
     expect(meta(html, 'property', 'og:type')).toBe('book');
     expect(meta(html, 'property', 'og:url')).toBe(`https://darolfath.com/store/book/${ID}`);
     // A cover is a megabyte or more: the preview asks storage for a small one.
@@ -745,6 +748,55 @@ test('الروابط القديمة بشكل /<تصنيف>/<كتاب>: كل كت
   }
 });
 
+test('عنوان الكتاب: كلمة «كتاب» وقت الحاجة فقط، التصنيف لو بيضيف معلومة، وطوله لا يزيد على 68 حرف', () => {
+  const full = ' — دار الفتح للنشر والتوزيع';
+  expect(bookTitleFor({ title: 'الهدية الجزء الثاني', categoryName: 'الكتب التربوية' })).toBe(`كتاب الهدية الجزء الثاني (الكتب التربوية)${full}`);
+  // Already says what it is: nothing added in front.
+  expect(bookTitleFor({ title: 'سلسلة لون مع البيئة ( 6 كتب )', categoryName: null })).toBe(`سلسلة لون مع البيئة ( 6 كتب )${full}`);
+  expect(bookTitleFor({ title: 'كروت تعليمية كبيرة', categoryName: 'المجموعات التعليمية' }).startsWith('كروت')).toBe(true);
+  // A category that repeats the title's words, or a generic one, adds nothing.
+  expect(bookTitleFor({ title: 'النحو بين يديك الجزء الأول', categoryName: 'النحو' })).toBe(`كتاب النحو بين يديك الجزء الأول${full}`);
+  expect(bookTitleFor({ title: 'لون وتعلم - الصلاة', categoryName: 'إصدارات متنوعة' })).toBe(`كتاب لون وتعلم - الصلاة${full}`.replace('كتاب ', ''));
+  // Stray double spaces in the database never reach the title.
+  expect(bookTitleFor({ title: '  فتوحات الرحمن في التجويد  1 ', categoryName: null })).toBe(`كتاب فتوحات الرحمن في التجويد 1${full}`);
+  // Long: the short brand, then no category, and never past 68.
+  const long = bookTitleFor({ title: 'سلسلة السيرة النبوية تلوين للأطفال ( 10 كتب )', categoryName: 'قصص وحكايات' });
+  expect(long.length).toBeLessThanOrEqual(68);
+  expect(long.endsWith('— دار الفتح')).toBe(true);
+  // So long that nothing fits next to it: the title alone.
+  expect(bookTitleFor({ title: 'س'.repeat(80), categoryName: 'ص' })).toBe('س'.repeat(80));
+});
+
+test('وصف الكتاب: بدون علامات تنصيص ولا رموز ولا مدّ حروف، وكل كتاب بوصف مختلف، وبدون «…» لو الجملة بتخلص', () => {
+  const shared = 'سلسلة النحو بين يديك مكونة من 10 كتب. تدرج منطقي في المحتوى ليتناسب مع مختلف الأعمار ومناسبة للكبار المبتدئين، وكل مستوى يبدأ من حيث انتهى الذي قبله بتدريبات كثيرة.';
+  const a = bookDescriptionFor({ title: 'النحو بين يديك الجزء الأول', description: shared });
+  const b = bookDescriptionFor({ title: 'النحو بين يديك الجزء الثاني', description: shared });
+  expect(a).not.toBe(b);
+  expect(a.startsWith('النحو بين يديك الجزء الأول:')).toBe(true);
+  expect(a.length).toBeLessThanOrEqual(160);
+  const messy = bookDescriptionFor({ title: 'كتاب', description: '"✨ الكتــاب الأول ✅ تدريبــات على الحروف بشكل جميل وممتع للأطفال في تدرج مناسب لمستوياتهم ويسر مع المعلمة يوم بيوم، ثم ينتقل بعدها إلى الكلمات القصيرة."' });
+  expect(messy).not.toMatch(/["✨✅ـ]/);
+  expect(messy).toContain('الكتاب الأول');
+  // Short or missing text: built from what the store knows, and says how much it costs.
+  const built = bookDescriptionFor({ title: 'لون وتعلم - الصلاة', description: 'لون وتعلم - الصلاة', author: 'مؤلف', categoryName: 'قصص وحكايات', physicalOffer: { price: 4.99, currency: 'EGP', inStock: true } });
+  expect(built).toBe('لون وتعلم - الصلاة من قصص وحكايات، تأليف مؤلف. متوفر بسعر 4.99 جنيه. شحن لجميع المحافظات من دار الفتح للنشر والتوزيع.');
+  expect(bookDescriptionFor({ title: 'كتاب تجريبي', description: null }).length).toBeGreaterThan(40);
+  // A price is claimed only for a real Egyptian-pound print offer.
+  expect(bookDescriptionFor({ title: 'س', description: null, physicalOffer: { price: 10, currency: 'USD', inStock: true } })).not.toContain('بسعر');
+});
+
+test('الصفحة الأولى للكتاب: جملة تعريف، وروابط لكتب أخرى من نفس التصنيف من غير الكتاب نفسه', () => {
+  const html = bookInitialHtml(
+    { id: 'a1', title: 'الهدية الجزء الأول', author: 'مؤلف', categoryName: 'الكتب التربوية', categorySlug: 'tarbawi', hasEbook: true, physicalOffer: { price: 17, currency: 'EGP', inStock: true }, related: [{ id: 'a1', title: 'نفسه' }, { id: 'b2', title: 'الهدية الجزء الثاني' }] },
+    'https://darolfath.com',
+  );
+  expect(html).toContain('كتاب الهدية الجزء الأول من الكتب التربوية، تأليف مؤلف، من إصدارات دار الفتح للنشر والتوزيع.');
+  expect(html).toContain('متوفر في نسخة ورقية ونسخة إلكترونية تُقرأ داخل تطبيق دار الفتح، مع شحن لجميع المحافظات.');
+  expect(html).toContain('<a href="https://darolfath.com/store/book/b2">الهدية الجزء الثاني</a>');
+  expect(html).not.toContain('store/book/a1"');
+  expect(bookInitialHtml({ id: 'c3', title: 'ب', related: [] }, 'https://darolfath.com')).not.toContain('كتب أخرى');
+});
+
 test('الدومين: نسخة Vercel والدومين الرسمي يشيران إلى العنوان الأساسي', async () => {
   let world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: [] }, { VERCEL_PROJECT_PRODUCTION_URL: 'darolfath.com' });
   try {
@@ -849,7 +901,7 @@ test('لو اللي رجع مش صفحة الموقع (صفحة دخول قدا�
     expect(html).toBe(LOGIN);
     // With it, the app's page comes back and gets the book's tags.
     html = await (await pageHandler(new Request(`https://dar-alfath-client.vercel.app/api/page?kind=book&id=${ID}`, { headers: { cookie: '_vercel_jwt=abc' } }))).text();
-    expect(html).toContain(`<title>${BOOK.title} — دار الفتح للنشر والتوزيع</title>`);
+    expect(html).toMatch(new RegExp(`<title>كتاب ${BOOK.title} — [^<]*</title>`));
     expect(seen).toEqual([null, '_vercel_jwt=abc']);
   } finally {
     world.restore();
