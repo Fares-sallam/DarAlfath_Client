@@ -718,6 +718,33 @@ test('الروابط القديمة للكتب: كل كتاب له تحويل د
   }
 });
 
+test('الروابط القديمة بشكل /<تصنيف>/<كتاب>: كل كتاب له تحويل دائم لصفحته مهما كان التصنيف، والمجهول يذهب للفهرس لا للرئيسية', () => {
+  const config = JSON.parse(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../vercel.json'), 'utf8'));
+  const redirects: { source: string; destination: string; permanent: boolean }[] = config.redirects;
+  const allRules = redirects.filter((r) => /^\/store\/book\/[0-9a-f-]{36}$/.test(r.destination) && /^\/product\/all\//.test(r.source));
+  const catRules = redirects.filter((r) => /^(\/ar|\/en)?\/product\/:cat\/%/.test(r.source));
+  expect(allRules.length).toBeGreaterThan(80);
+  expect(catRules.length).toBe(allRules.length * 3);
+  const catchAll = redirects.findIndex((r) => r.source === '/ar/:path*');
+  const fallbacks = ['/ar/product/:cat/:slug', '/en/product/:cat/:slug', '/product/:cat/:slug', '/ar/product/:cat', '/en/product/:cat', '/product/:cat'].map((s) => redirects.findIndex((r) => r.source === s));
+  for (const i of fallbacks) {
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(i).toBeLessThan(catchAll);
+    expect(redirects[i]).toMatchObject({ destination: '/store/books', permanent: true });
+  }
+  // The specific book rules must win over the generic fallbacks.
+  for (const rule of catRules) {
+    expect(rule.permanent).toBe(true);
+    expect(redirects.indexOf(rule)).toBeLessThan(Math.min(...fallbacks));
+  }
+  // Same slug, same book as the /product/all/ form, under all three prefixes.
+  const dest = new Map(allRules.map((r) => [r.source.replace('/product/all/', ''), r.destination]));
+  for (const rule of catRules) {
+    const slug = rule.source.replace(/^(\/ar|\/en)?\/product\/:cat\//, '');
+    expect(dest.get(slug)).toBe(rule.destination);
+  }
+});
+
 test('الدومين: نسخة Vercel والدومين الرسمي يشيران إلى العنوان الأساسي', async () => {
   let world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: [] }, { VERCEL_PROJECT_PRODUCTION_URL: 'darolfath.com' });
   try {
