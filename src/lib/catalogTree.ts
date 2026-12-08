@@ -85,6 +85,8 @@ export interface CatalogNode {
   /** the strip moves by itself, one card every `child_strip_secs` seconds, and starts over at the end */
   child_strip_auto?: boolean;
   child_strip_secs?: number;
+  /** how big the strip's cards are, in percent of their usual size (100 = as before) */
+  child_strip_size?: number;
   legacy_table: 'book_series' | 'categories' | null;
   legacy_id: string | null;
   created_at: string;

@@ -63,17 +63,26 @@ export interface ChildStripSettings {
   show: boolean;
   auto: boolean;
   secs: number;
+  /** the cards' size in percent of their usual size (100 = as the strip always was) */
+  size: number;
 }
 
 export const CHILD_STRIP_MAX_SECS = 10;
+export const CHILD_STRIP_MIN_SIZE = 60;
+export const CHILD_STRIP_MAX_SIZE = 160;
+export const CHILD_STRIP_DEFAULT_SIZE = 100;
 
-/** How the sub-categories strip of a page is set (a column the node does not have yet reads as its default: not shown, moving, every second). */
-export function childStripSettings(node: Pick<CatalogNode, 'child_strip_show' | 'child_strip_auto' | 'child_strip_secs'>): ChildStripSettings {
+/** How the sub-categories strip of a page is set (a column the node does not have yet reads as its default: not shown, moving, every second, usual size). */
+export function childStripSettings(node: Pick<CatalogNode, 'child_strip_show' | 'child_strip_auto' | 'child_strip_secs' | 'child_strip_size'>): ChildStripSettings {
   const secs = Number(node.child_strip_secs);
+  // only a number (or digits in a string) is a size: null / '' / true would read as 0 or 1 and shrink the strip to its minimum
+  const raw: unknown = node.child_strip_size;
+  const size = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
   return {
     show: node.child_strip_show === true,
     auto: node.child_strip_auto !== false,
     secs: Number.isFinite(secs) ? Math.min(CHILD_STRIP_MAX_SECS, Math.max(1, Math.round(secs))) : 1,
+    size: Number.isFinite(size) ? Math.min(CHILD_STRIP_MAX_SIZE, Math.max(CHILD_STRIP_MIN_SIZE, Math.round(size))) : CHILD_STRIP_DEFAULT_SIZE,
   };
 }
 

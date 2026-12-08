@@ -111,10 +111,11 @@ html.dark .node-hero__video-link { color: #73c7cd; }
 
 
 /* ── the sub-categories strip: a picture and a name per category, under the page's name and text ── */
+/* --child-scale is set on the strip only when the dashboard resized it (1 = the usual size); the picture and the name grow with the card */
 .child-strip { min-width: 0; margin-top: clamp(20px, 3vw, 30px); }
 .child-card {
   flex: 0 0 auto;
-  width: clamp(116px, 30vw, 156px);
+  width: calc(clamp(116px, 30vw, 156px) * var(--child-scale, 1));
   scroll-snap-align: start;
   display: grid;
   gap: 8px;
@@ -145,7 +146,7 @@ html.dark .node-hero__video-link { color: #73c7cd; }
   background: var(--surface, #fff);
   text-align: center;
   font-weight: 700;
-  font-size: 0.92rem;
+  font-size: max(0.75rem, calc(0.92rem * var(--child-scale, 1)));
   line-height: 1.35;
   color: var(--brand-navy, #054180);
 }

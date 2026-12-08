@@ -30,7 +30,7 @@ export interface NodePageDraft {
   id: string;
   fields: Partial<Pick<CatalogNode,
     'intro_ar' | 'intro_en' | 'video_url' | 'intro_media' | 'intro_image_url' | 'intro_align' | 'intro_font_px' | 'intro_pad_right' | 'intro_pad_left' | 'intro_text_pos' | 'page_layout' | 'strips_limit'
-    | 'child_strip_show' | 'child_strip_auto' | 'child_strip_secs'
+    | 'child_strip_show' | 'child_strip_auto' | 'child_strip_secs' | 'child_strip_size'
   >> & {
     /** the pictures of the sub-categories as edited (node id → https address, or null = no picture) */
     child_images?: Record<string, string | null>;
@@ -165,6 +165,9 @@ export function parseNodePageDraft(raw: unknown): NodePageDraft | null {
   if (typeof f.child_strip_auto === 'boolean') fields.child_strip_auto = f.child_strip_auto;
   const secs = whole(f.child_strip_secs, 1, 10);
   if (secs !== undefined) fields.child_strip_secs = secs;
+  // a real number only: null / '' / true would otherwise read as 0 and shrink the strip to its smallest
+  const stripSize = typeof f.child_strip_size === 'number' ? whole(f.child_strip_size, 60, 160) : undefined;
+  if (stripSize !== undefined) fields.child_strip_size = stripSize;
   if (typeof f.child_images === 'object' && f.child_images !== null) {
     const images: Record<string, string | null> = {};
     for (const [id, value] of Object.entries(f.child_images as Record<string, unknown>).slice(0, 80)) {

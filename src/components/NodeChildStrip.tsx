@@ -1,8 +1,9 @@
+import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import ScrollRail from '@/components/ScrollRail';
 import SectionHeader from '@/components/SectionHeader';
 import { useNodePagePreview } from '@/lib/displayPreview';
-import { childStripSettings, nodeHref, type NodePageModel } from '@/lib/nodePage';
+import { CHILD_STRIP_DEFAULT_SIZE, childStripSettings, nodeHref, type NodePageModel } from '@/lib/nodePage';
 
 /**
  * The sub-categories of a series / section as a strip of pictures with their names, right under the page's name and text
@@ -16,9 +17,11 @@ export default function NodeChildStrip({ page }: { page: NodePageModel }) {
   const settings = childStripSettings(draft ? { ...page.node, ...draft } : page.node);
   if (!settings.show || page.cards.length === 0) return null;
   const images = draft?.child_images ?? {};
+  // the usual size draws no style at all, so a page nobody resized is exactly what it always was
+  const scale = settings.size === CHILD_STRIP_DEFAULT_SIZE ? undefined : ({ '--child-scale': settings.size / 100 } as CSSProperties);
 
   return (
-    <section className="child-strip" data-testid="child-strip" data-auto={settings.auto ? 'on' : 'off'} data-secs={settings.secs}>
+    <section className="child-strip" style={scale} data-testid="child-strip" data-auto={settings.auto ? 'on' : 'off'} data-secs={settings.secs} data-size={settings.size}>
       <SectionHeader title="التصنيفات الفرعية" subtitle={`${page.cards.length} تصنيف`} />
       <ScrollRail ariaLabel="التصنيفات الفرعية" className="child-strip__rail" drag autoMs={settings.auto ? settings.secs * 1000 : undefined}>
         {page.cards.map(({ node, total }) => {
