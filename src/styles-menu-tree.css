@@ -56,12 +56,12 @@ html.dark .site-header__nav .nav-dropdown__menu--books .nav-dropdown__view:hover
   transition: color 0.22s ease, background 0.22s ease;
 }
 .nav-dropdown:hover > .nav-dropdown__trigger--group,
-.nav-dropdown:focus-within > .nav-dropdown__trigger--group {
+.nav-dropdown:is(:has(:focus-visible)) > .nav-dropdown__trigger--group {
   background: linear-gradient(180deg, rgba(57, 142, 129, 0.2), rgba(57, 142, 129, 0.08));
 }
 
 .nav-flyout__item:hover > .nav-dropdown__row,
-.nav-flyout__item:focus-within > .nav-dropdown__row { background: #dbf1ee; }
+.nav-flyout__item:is(:has(:focus-visible)) > .nav-dropdown__row { background: #dbf1ee; }
 
 /* a menu inside a menu */
 .nav-flyout__panel {
@@ -92,9 +92,9 @@ html.dark .site-header__nav .nav-dropdown__menu--books .nav-dropdown__view:hover
 .nav-dropdown--flip .nav-flyout__panel::before { right: auto; left: -10px; }
 
 .nav-flyout__item:hover > .nav-flyout__panel,
-.nav-flyout__item:focus-within > .nav-flyout__panel,
+.nav-flyout__item:is(:has(:focus-visible)) > .nav-flyout__panel,
 .nav-flyout__item:hover > .nav-dropdown__submenu,
-.nav-flyout__item:focus-within > .nav-dropdown__submenu {
+.nav-flyout__item:is(:has(:focus-visible)) > .nav-dropdown__submenu {
   opacity: 1;
   visibility: visible;
   transform: translateX(0);
@@ -119,7 +119,7 @@ html.dark .site-header__nav .nav-dropdown__menu--books .nav-dropdown__view:hover
 @media (prefers-reduced-motion: reduce) {
   .nav-flyout__panel { transition: opacity 0s linear 0.2s, transform 0s linear 0.2s, visibility 0s linear 0.2s; }
   .nav-flyout__item:hover > .nav-flyout__panel,
-  .nav-flyout__item:focus-within > .nav-flyout__panel { transition: none; }
+  .nav-flyout__item:is(:has(:focus-visible)) > .nav-flyout__panel { transition: none; }
 }
 
 html.dark .nav-dropdown__trigger--group { color: #c0d7d4; }
@@ -130,4 +130,4 @@ html.dark .nav-flyout__panel {
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
 }
 html.dark .nav-flyout__item:hover > .nav-dropdown__row,
-html.dark .nav-flyout__item:focus-within > .nav-dropdown__row { color: #93dbe0; background: rgba(42, 163, 171, 0.06); }
+html.dark .nav-flyout__item:is(:has(:focus-visible)) > .nav-dropdown__row { color: #93dbe0; background: rgba(42, 163, 171, 0.06); }

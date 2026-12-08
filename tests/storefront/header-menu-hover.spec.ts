@@ -125,3 +125,48 @@ test('قايمة واحدة بس مفتوحة: لما تروح لسلسلة تا
   await moveTo(page, 200, 700);
   await expect.poll(() => visibility(second.locator('.nav-dropdown__menu')), { timeout: 3000 }).toBe('hidden');
 });
+
+test('بعد ما تضغط على اسم السلسلة (الرابط بياخد الفوكس) القايمة بتتقفل أول ما الماوس يمشي، من غير كليك تاني', async ({ page }) => {
+  const { first } = await withTwoSeries(page);
+  const menu = first.locator('.nav-dropdown__menu');
+  const trigger = first.locator('.nav-dropdown__trigger');
+  const at = await box(trigger);
+  await moveTo(page, at.x + at.width / 2, at.y + at.height / 2);
+  await expect(menu).toHaveCSS('opacity', '1');
+
+  // A real click: the link goes to the series page and keeps the keyboard focus after it.
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page).toHaveURL(/series=series-1/);
+  await expect(trigger).toBeFocused();
+
+  // Moving away is all it takes to close the menu (after its moment of grace): the focus left on the link
+  // by the mouse click must not hold it open.
+  await moveTo(page, 200, 700);
+  await expect.poll(() => visibility(menu), { timeout: 3000 }).toBe('hidden');
+});
+
+test('وبعد الضغط على تصنيف جوه القايمة نفس الكلام: بتتقفل لما الماوس يمشي', async ({ page }) => {
+  const { first } = await withTwoSeries(page);
+  const menu = first.locator('.nav-dropdown__menu');
+  const at = await box(first.locator('.nav-dropdown__trigger'));
+  await moveTo(page, at.x + at.width / 2, at.y + at.height / 2);
+  const row = await box(first.locator('.nav-dropdown__row').first());
+  await moveTo(page, row.x + row.width / 2, row.y + row.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page).not.toHaveURL(/\/contact/);
+
+  await moveTo(page, 200, 700);
+  await expect.poll(() => visibility(menu), { timeout: 3000 }).toBe('hidden');
+});
+
+test('من الكيبورد: التاب على اسم السلسلة بيفتح قايمتها (الفتح بالفوكس لسه شغال لمستخدم الكيبورد)', async ({ page }) => {
+  const { first } = await withTwoSeries(page);
+  const menu = first.locator('.nav-dropdown__menu');
+  expect(await visibility(menu)).toBe('hidden');
+  await page.keyboard.press('Shift'); // the last thing the person did was on the keyboard
+  await first.locator('.nav-dropdown__trigger').focus();
+  await expect(menu).toHaveCSS('opacity', '1');
+  expect(await visibility(menu)).toBe('visible');
+});

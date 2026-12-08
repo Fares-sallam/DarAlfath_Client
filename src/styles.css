@@ -2694,7 +2694,7 @@ h3,
 }
 
 .nav-dropdown:hover .nav-dropdown__trigger svg,
-.nav-dropdown:focus-within .nav-dropdown__trigger svg {
+.nav-dropdown:is(:has(:focus-visible)) .nav-dropdown__trigger svg {
   transform: rotate(180deg);
 }
 
@@ -2730,7 +2730,7 @@ h3,
 }
 
 .nav-dropdown:hover .nav-dropdown__menu,
-.nav-dropdown:focus-within .nav-dropdown__menu {
+.nav-dropdown:is(:has(:focus-visible)) .nav-dropdown__menu {
   opacity: 1;
   visibility: visible;
   transform: translateY(0);
@@ -2823,7 +2823,7 @@ h3,
 }
 
 .nav-dropdown__item:hover .nav-dropdown__row,
-.nav-dropdown__item:focus-within .nav-dropdown__row {
+.nav-dropdown__item:is(:has(:focus-visible)) .nav-dropdown__row {
   background: #dbf1ee;
 }
 
@@ -2867,7 +2867,7 @@ h3,
 }
 
 .nav-dropdown__item:hover .nav-dropdown__submenu,
-.nav-dropdown__item:focus-within .nav-dropdown__submenu {
+.nav-dropdown__item:is(:has(:focus-visible)) .nav-dropdown__submenu {
   opacity: 1;
   visibility: visible;
   transform: translateX(0);
@@ -2890,9 +2890,9 @@ h3,
   }
 
   .nav-dropdown:hover .nav-dropdown__menu,
-  .nav-dropdown:focus-within .nav-dropdown__menu,
+  .nav-dropdown:is(:has(:focus-visible)) .nav-dropdown__menu,
   .nav-dropdown__item:hover .nav-dropdown__submenu,
-  .nav-dropdown__item:focus-within .nav-dropdown__submenu {
+  .nav-dropdown__item:is(:has(:focus-visible)) .nav-dropdown__submenu {
     transition: none;
   }
 }
