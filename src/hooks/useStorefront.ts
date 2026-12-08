@@ -7,6 +7,7 @@ import { newestFirst } from '@/lib/catalogFilters';
 import { ranksFromRows } from '@/lib/bookOrder';
 import { useBookOrderPreview } from '@/lib/displayPreview';
 import type { GalleryImage } from '@/lib/productGallery';
+import type { SeoVariantPrice } from '@/lib/seo';
 import type { BundleContentItem, CategoryItem, ProductItem, ProductVariantItem, SeriesItem, StoreSettings } from '@/types/store';
 
 const fallbackSettings: StoreSettings = {
@@ -613,6 +614,31 @@ export function useDeleteProductReview() {
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ['product-reviews', vars.productId] });
       qc.invalidateQueries({ queryKey: ['products-public-catalog'] });
+    },
+  });
+}
+
+/**
+ * The copies and prices that go into a book's structured data (Google's «offers»): always the
+ * store's home market (Egypt), whatever country the visitor picked or was detected in, so a
+ * crawler that runs the page in another country still reads the same offer the server sent.
+ */
+export function useProductSeoVariants(productId?: string) {
+  return useQuery({
+    queryKey: ['product-variants-seo', productId ?? 'missing'],
+    enabled: Boolean(productId),
+    queryFn: async (): Promise<SeoVariantPrice[]> => {
+      if (!isSupabaseConfigured) return [];
+      try {
+        const { data, error } = await supabase
+          .from('product_variants_public')
+          .select('is_digital, is_available, available_stock, country_code, currency, price, new_price')
+          .eq('product_id', productId)
+          .eq('country_code', 'EG');
+        return error || !data ? [] : (data as SeoVariantPrice[]);
+      } catch {
+        return [];
+      }
     },
   });
 }

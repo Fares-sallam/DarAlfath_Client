@@ -14,6 +14,7 @@ import {
   useProductMetadata,
   useProductCategories,
   useProductImageGallery,
+  useProductSeoVariants,
   useProductVariants,
   useRelatedProducts,
 } from '@/hooks/useStorefront';
@@ -95,6 +96,10 @@ export default function BookDetailsPage() {
   const { data: variants = [], isLoading: variantsLoading } = useProductVariants(
     product?.product_id ?? productId
   );
+  // Structured data reads the home market's copies, not the visitor's country (same as the server's HTML).
+  const { data: seoVariants, isLoading: seoVariantsLoading } = useProductSeoVariants(
+    product?.product_id ?? productId
+  );
   // «كتب قد تعجبك»: shown, titled and counted as the dashboard says («الصفحة الرئيسية ← أشرطة الصفحات التانية»)
   const { data: layoutRows = [] } = useHomeLayoutRows();
   const liveOffers = useLiveOffers();
@@ -112,9 +117,15 @@ export default function BookDetailsPage() {
   // Every category the book is in (its own plus the extra ones it is also tagged into).
   const categories = useProductCategories(product);
   // Title, description, preview image and structured data for this book.
+  // Nothing is written until the copies and prices have loaded, and the offer comes from the
+  // home market's copies: a crawler that runs the page (from any country) would otherwise read
+  // an offer-less Product here and drop the offer the server had sent
+  // (Search Console: «يجب تحديد offers أو review أو aggregateRating»).
   useSeo(
     product
-      ? bookSeo(
+      ? seoVariantsLoading
+        ? null
+        : bookSeo(
           {
             id: product.id,
             title: product.title,
@@ -126,8 +137,9 @@ export default function BookDetailsPage() {
             minPrice: product.min_price,
             maxPrice: product.max_price,
             currency: product.currency,
-            inStock: variants.length > 0 ? variants.some((v) => v.is_available) : null,
-            physicalOffer: variantsLoading ? null : physicalOfferFromVariants(variants, 'EG', product.currency),
+            inStock: seoVariants && seoVariants.length > 0 ? seoVariants.some((v) => v.is_available) : null,
+            hasEbook: seoVariants && seoVariants.length > 0 ? seoVariants.some((v) => v.is_digital && v.is_available) : null,
+            physicalOffer: seoVariants ? physicalOfferFromVariants(seoVariants, 'EG', product.currency) : null,
           },
           siteOrigin(),
         )

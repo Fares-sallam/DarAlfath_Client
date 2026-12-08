@@ -49,7 +49,8 @@ test('صفحة الكتاب: كل بياناتها بتظهر، وتتغير ل�
   await expect.poll(async () => (await head(page)).title, { timeout: 20_000 }).toContain(book.title);
 
   const h = await head(page);
-  expect(h.title).toBe(`${book.title} — دار الفتح للنشر والتوزيع`);
+  expect(h.title).toContain(book.title);                       // «كتاب …» may be added in front and the category after it
+  expect(h.title.length).toBeLessThanOrEqual(68);
   expect(h.description!.length).toBeGreaterThan(30);
   expect(h.canonical).toBe(`${new URL(page.url()).origin}/store/book/${book.id}`);
   expect(h.ogTitle).toBe(h.title);
@@ -66,6 +67,31 @@ test('صفحة الكتاب: كل بياناتها بتظهر، وتتغير ل�
   await expect.poll(async () => (await head(page)).robots).toContain('noindex');
   expect((await head(page)).title).toContain('سلة المشتريات');
   expect((await head(page)).ld).toHaveLength(0);
+});
+
+test('صفحة الكتاب: الـProduct مش بيظهر أبدًا بدون offers حتى لو الأسعار اتأخرت (زاحف بيشغّل الصفحة)', async ({ page }) => {
+  const book = await aBook(page);
+  // The copies/prices answer late: what the page writes into <head> in the meantime is what a rendering crawler may keep.
+  await page.route('**/product_variants_public*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await route.continue();
+  });
+  await page.addInitScript(() => {
+    (window as any).__ld = [];
+    const sample = () => {
+      const products = [...document.head.querySelectorAll('script[type="application/ld+json"]')]
+        .map((s) => { try { return JSON.parse(s.textContent ?? '{}'); } catch { return {}; } })
+        .filter((d) => Array.isArray(d['@type']) && d['@type'].includes('Product'));
+      if (products.length) (window as any).__ld.push(products.every((d) => !!d.offers));
+    };
+    new MutationObserver(sample).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto(`/book/${book.id}`);
+  await expect.poll(async () => (await head(page)).title, { timeout: 25_000 }).toContain(book.title);
+  await expect.poll(async () => (await head(page)).ld.some((d) => Array.isArray(d['@type'])), { timeout: 25_000 }).toBe(true);
+  const states = await page.evaluate(() => (window as any).__ld as boolean[]);
+  expect(states.length).toBeGreaterThan(0);
+  expect(states.every(Boolean)).toBe(true);                    // never a Product without offers, not even for a moment
 });
 
 test('صفحة تصنيف: عنوان التصنيف، والبحث والترتيب noindex، والصفحة الغلط noindex', async ({ page }) => {
