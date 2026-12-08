@@ -19,6 +19,8 @@ export interface MenuView {
   kind: ResolvedMenuItem['kind'];
   /** The node's page, when the entry is one (to show its count and «عرض كل كتب …»). */
   nodeId: string | null;
+  /** The node's slug (a category is also opened as ?category=<slug>, e.g. from the strip under the header); null for the rest. */
+  nodeSlug: string | null;
   /** What the node is (a section, series, category or collection); null for the rest. */
   nodeType: NodeType | null;
   /** How many books the node holds; for a group, how many different books its nodes hold together (a book in two of them counts once); 0 for the rest. */
@@ -90,7 +92,7 @@ export function buildMenuView(
 
     if (entry.kind === 'group') {
       return children.length === 0 ? null : {
-        key: entry.key, label: entry.label, to: null, external: false, kind: 'group', nodeId: null, nodeType: null, count: groupCount(children), itemId: entry.item?.id ?? null,
+        key: entry.key, label: entry.label, to: null, external: false, kind: 'group', nodeId: null, nodeSlug: null, nodeType: null, count: groupCount(children), itemId: entry.item?.id ?? null,
         groupTo: groupNodeIds(children).length > 0 && entry.item ? groupPath(entry.item.id) : null, children, preview: [],
       };
     }
@@ -100,7 +102,7 @@ export function buildMenuView(
       const books = booksOf(node.id);
       if (books.length === 0 && children.length === 0) return null;
       return {
-        key: entry.key, label: entry.label, to: nodeHref(node), external: false, kind: 'node', nodeId: node.id, nodeType: node.type, count: books.length, itemId: entry.item?.id ?? null, groupTo: null,
+        key: entry.key, label: entry.label, to: nodeHref(node), external: false, kind: 'node', nodeId: node.id, nodeSlug: node.slug || null, nodeType: node.type, count: books.length, itemId: entry.item?.id ?? null, groupTo: null,
         children,
         preview: children.length === 0 ? orderBooks(books, node.id, links, node.books_sort_web).slice(0, PREVIEW) : [],
       };
@@ -109,11 +111,11 @@ export function buildMenuView(
       const url = entry.item?.url?.trim();
       if (!url) return null;
       return {
-        key: entry.key, label: entry.label, to: url, external: !url.startsWith('/'), kind: 'link', nodeId: null, nodeType: null, count: 0, itemId: entry.item?.id ?? null, groupTo: null, children, preview: [],
+        key: entry.key, label: entry.label, to: url, external: !url.startsWith('/'), kind: 'link', nodeId: null, nodeSlug: null, nodeType: null, count: 0, itemId: entry.item?.id ?? null, groupTo: null, children, preview: [],
       };
     }
     const to = FIXED_PATHS[entry.kind];
-    return to ? { key: entry.key, label: entry.label, to, external: false, kind: entry.kind, nodeId: null, nodeType: null, count: 0, itemId: entry.item?.id ?? null, groupTo: null, children, preview: [] } : null;
+    return to ? { key: entry.key, label: entry.label, to, external: false, kind: entry.kind, nodeId: null, nodeSlug: null, nodeType: null, count: 0, itemId: entry.item?.id ?? null, groupTo: null, children, preview: [] } : null;
   };
 
   return resolveMenu(items, nodes, 'web').map(build).filter((entry): entry is MenuView => entry !== null);

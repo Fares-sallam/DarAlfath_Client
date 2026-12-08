@@ -1,4 +1,5 @@
-import { NavLink } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { linkIsCurrent } from '@/lib/navActive';
 import { useWebTree } from '@/hooks/useCatalogTree';
 import { useCategoryBar, useSiteContent } from '@/hooks/useStorefront';
 import { webBarCategories } from '@/lib/webCatalog';
@@ -13,6 +14,7 @@ import { webBarCategories } from '@/lib/webCatalog';
  * so the strip fills in on its own as the catalog grows.
  */
 export default function CategoryBar() {
+  const { pathname, search } = useLocation();
   const tree = useWebTree();
   // The older table is read only when the tree can't be (nothing to draw from).
   const legacy = useCategoryBar({ enabled: !tree.loading && !tree.hasTree });
@@ -26,28 +28,31 @@ export default function CategoryBar() {
   // Drawn once it's known what goes in it, so nothing appears and then leaves.
   if (isLoading || contentLoading || (categories.length === 0 && !showAll)) return null;
 
-  const pillClass = ({ isActive }: { isActive: boolean }) =>
-    `category-bar__pill${isActive ? ' active' : ''}`;
+  // Only the pill of the page being looked at is marked (NavLink would mark every /books?category=… pill together).
+  const pill = (to: string) => {
+    const current = linkIsCurrent(to, pathname, search);
+    return { className: `category-bar__pill${current ? ' active' : ''}`, 'aria-current': current ? ('page' as const) : undefined };
+  };
 
   return (
     <nav className="category-bar" aria-label="التصنيفات">
       <div className="container category-bar__track">
         {showAll && (
-          <NavLink to="/books" end className={pillClass}>
+          <Link to="/books" {...pill('/books')}>
             كل الكتب
-          </NavLink>
+          </Link>
         )}
-        <NavLink to="/categories" end className={pillClass}>
+        <Link to="/categories" {...pill('/categories')}>
           كل التصنيفات
-        </NavLink>
+        </Link>
         {categories.map((category) => (
-          <NavLink
+          <Link
             key={category.id}
             to={`/books?category=${category.id}`}
-            className={pillClass}
+            {...pill(`/books?category=${category.id}`)}
           >
             {category.name}
-          </NavLink>
+          </Link>
         ))}
       </div>
     </nav>

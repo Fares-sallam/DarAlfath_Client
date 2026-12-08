@@ -55,6 +55,7 @@ html.dark .site-header__nav .nav-dropdown__menu--books .nav-dropdown__view:hover
   cursor: default;
   transition: color 0.22s ease, background 0.22s ease;
 }
+.nav-dropdown__trigger--group.active,
 .nav-dropdown:hover > .nav-dropdown__trigger--group,
 .nav-dropdown:is(:has(:focus-visible)) > .nav-dropdown__trigger--group {
   background: linear-gradient(180deg, rgba(57, 142, 129, 0.2), rgba(57, 142, 129, 0.08));

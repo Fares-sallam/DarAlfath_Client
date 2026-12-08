@@ -2,12 +2,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, Globe2, Heart, Menu, Moon, ShoppingBag, Sun, UserRound, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import Logo from '@/components/Logo';
 import LiveSearch from '@/components/LiveSearch';
+import CurrentLink from '@/components/CurrentLink';
 import MobileMenu from '@/components/MobileMenu';
 import SiteNav from '@/components/SiteNav';
 import { pickScale } from '@/lib/fitNav';
+import { linkIsCurrent } from '@/lib/navActive';
 import { useCountry } from '@/contexts/CountryContext';
 import { useWishlist } from '@/contexts/WishlistContext';
 import { useCart } from '@/contexts/CartContext';
@@ -282,13 +284,14 @@ export default function Header({ settings }: { settings: StoreSettings }) {
       <div className="container site-header__nav" ref={navRef}>
         {treeLoading
           ? (['home', 'books', 'contact'] as const).map((key) => (
-              <NavLink key={key} to={HEADER_NAV_FIXED[key].to} end={key === 'home'}>{HEADER_NAV_FIXED[key].label}</NavLink>
+              <CurrentLink key={key} to={HEADER_NAV_FIXED[key].to}>{HEADER_NAV_FIXED[key].label}</CurrentLink>
             ))
           : null}
         {!treeLoading && treeMenu.length > 0 ? <SiteNav entries={treeMenu} flipped={flipped} menuFlipped={menuFlipped} /> : null}
         {treeLoading || treeMenu.length > 0 ? null : barItems.map((item) => {
           if (item.kind === 'link') {
-            return <NavLink key={item.key} to={item.to} end={item.to === '/'}>{item.label}</NavLink>;
+            const here = linkIsCurrent(item.to, location.pathname, location.search);
+            return <Link key={item.key} to={item.to} className={here ? 'active' : undefined} aria-current={here ? 'page' : undefined}>{item.label}</Link>;
           }
           const { series } = item;
           return (
@@ -297,10 +300,14 @@ export default function Header({ settings }: { settings: StoreSettings }) {
             key={series.id}
             data-series={series.id}
           >
-            <NavLink to={`/books?series=${series.id}`} className="nav-dropdown__trigger">
+            <Link
+              to={`/books?series=${series.id}`}
+              className={`nav-dropdown__trigger${linkIsCurrent(`/books?series=${series.id}`, location.pathname, location.search) ? ' active' : ''}`}
+              aria-current={linkIsCurrent(`/books?series=${series.id}`, location.pathname, location.search) ? 'page' : undefined}
+            >
               <span>{series.name}</span>
               <ChevronDown size={16} />
-            </NavLink>
+            </Link>
 
             <div
               className={`nav-dropdown__menu${series.categories.length > 8 ? ' nav-dropdown__menu--dense' : ''}`}
@@ -409,9 +416,9 @@ export default function Header({ settings }: { settings: StoreSettings }) {
               {quickLinks.some((item) => !mapPaths.has(item.to)) ? (
                 <div className="mobile-nav-drawer__links mobile-nav-drawer__links--quick" data-testid="mobile-menu-quick">
                   {quickLinks.filter((item) => !mapPaths.has(item.to)).map((item) => (
-                    <NavLink key={item.to} to={item.to} className={({ isActive }) => isActive ? 'active' : ''} onClick={() => setMobileOpen(false)}>
+                    <CurrentLink key={item.to} to={item.to} onClick={() => setMobileOpen(false)}>
                       {item.label}
-                    </NavLink>
+                    </CurrentLink>
                   ))}
                 </div>
               ) : null}
@@ -419,13 +426,13 @@ export default function Header({ settings }: { settings: StoreSettings }) {
           ) : (
             <div className="mobile-nav-drawer__links" data-testid="mobile-menu-fixed">
               {navItems.map((item) => (
-                <NavLink key={item.label} to={item.to} className={({ isActive }) => isActive ? 'active' : ''}>
+                <CurrentLink key={item.label} to={item.to}>
                   {item.label}
-                </NavLink>
+                </CurrentLink>
               ))}
-              <NavLink to="/categories" className={({ isActive }) => isActive ? 'active' : ''}>
+              <CurrentLink to="/categories">
                 التصنيفات
-              </NavLink>
+              </CurrentLink>
             </div>
           )}
 

@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronLeft } from 'lucide-react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { flyoutDepth, viewAllLabel, type MenuView } from '@/lib/menuView';
+import { entryIsCurrent, entryIsPage } from '@/lib/navActive';
 
 /** One row of a menu: a link, an outside link, or (for a group) a heading that only opens what is inside it. */
 function Row({ item }: { item: MenuView }) {
@@ -51,17 +52,22 @@ function FlyoutList({ items }: { items: MenuView[] }) {
  * (or focus) — each row with something inside opens it beside itself, down to a list of the category's books.
  */
 export default function SiteNav({ entries, flipped, menuFlipped }: { entries: MenuView[]; flipped: ReadonlySet<string>; menuFlipped: ReadonlySet<string> }) {
+  const { pathname, search } = useLocation();
   return (
     <>
       {entries.map((item) => {
+        // only the entry being looked at (or the one that holds it) is marked: NavLink would mark every link to /books together
+        const current = entryIsCurrent(item, pathname, search);
+        // screen readers: "page" only for the entry that IS the page; an entry that merely holds it (a section on one of its categories) is "true"
+        const ariaCurrent = entryIsPage(item, pathname, search) ? ('page' as const) : current ? ('true' as const) : undefined;
         if (item.children.length === 0 && item.to && item.kind === 'node' && item.preview.length > 0) {
           // a node with books and nothing under it: a menu of a few of its books, and the button to all of it
           return (
             <div className={`nav-dropdown${menuFlipped.has(item.key) ? ' nav-dropdown--menu-flip' : ''}`} key={item.key} data-series={item.key} data-flyouts="0">
-              <NavLink to={item.to} className="nav-dropdown__trigger">
+              <Link to={item.to} className={`nav-dropdown__trigger${current ? ' active' : ''}`} aria-current={ariaCurrent}>
                 <span>{item.label}</span>
                 <ChevronDown size={16} />
-              </NavLink>
+              </Link>
               <div className="nav-dropdown__menu nav-dropdown__menu--books" aria-label={`قائمة ${item.label}`}>
                 {item.preview.map((product) => (
                   <Link to={`/book/${product.product_id}`} key={product.product_id}>{product.title}</Link>
@@ -74,7 +80,7 @@ export default function SiteNav({ entries, flipped, menuFlipped }: { entries: Me
         if (item.children.length === 0) {
           if (!item.to) return null;
           if (item.external) return <a key={item.key} href={item.to} target="_blank" rel="noopener noreferrer">{item.label}</a>;
-          return <NavLink key={item.key} to={item.to} end={item.to === '/'}>{item.label}</NavLink>;
+          return <Link key={item.key} to={item.to} className={current ? 'active' : undefined} aria-current={ariaCurrent}>{item.label}</Link>;
         }
         const trigger = (
           <>
@@ -90,9 +96,9 @@ export default function SiteNav({ entries, flipped, menuFlipped }: { entries: Me
             data-flyouts={Math.max(...item.children.map(flyoutDepth))}
           >
             {item.to ? (
-              <NavLink to={item.to} className="nav-dropdown__trigger">{trigger}</NavLink>
+              <Link to={item.to} className={`nav-dropdown__trigger${current ? ' active' : ''}`} aria-current={ariaCurrent}>{trigger}</Link>
             ) : (
-              <span className="nav-dropdown__trigger nav-dropdown__trigger--group" tabIndex={0}>{trigger}</span>
+              <span className={`nav-dropdown__trigger nav-dropdown__trigger--group${current ? ' active' : ''}`} aria-current={ariaCurrent} tabIndex={0}>{trigger}</span>
             )}
             <div
               className={`nav-dropdown__menu${item.children.length > 8 ? ' nav-dropdown__menu--dense' : ''}`}

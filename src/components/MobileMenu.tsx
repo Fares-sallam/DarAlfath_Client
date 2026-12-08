@@ -1,12 +1,19 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { viewAllLabel, type MenuView } from '@/lib/menuView';
+import { entryIsCurrent, entryIsPage } from '@/lib/navActive';
+
+/** `current` is the page as path + query; the menu marks only the entry that is that page (NavLink alone marks every link to /books together). */
+function splitCurrent(current: string): [string, string] {
+  const at = current.indexOf('?');
+  return at < 0 ? [current, ''] : [current.slice(0, at), current.slice(at)];
+}
+const isHere = (item: MenuView, current: string): boolean => entryIsPage(item, ...splitCurrent(current));
 
 /** True when the entry, or anything inside it, is the page being looked at (so that branch starts open). */
 function holdsCurrent(item: MenuView, current: string): boolean {
-  if (item.to && !item.external && item.to === current) return true;
-  return item.children.some((child) => holdsCurrent(child, current));
+  return entryIsCurrent(item, ...splitCurrent(current));
 }
 
 /** One entry of the phone menu: a link, an outside link, or a branch that opens what is inside it right below. */
@@ -28,7 +35,8 @@ function Entry({ item, level, open, toggle, current, onNavigate }: {
     if (item.external) {
       return <a href={item.to} target="_blank" rel="noopener noreferrer" style={pad} data-testid="mobile-menu-item" data-key={item.key} onClick={onNavigate}>{item.label}</a>;
     }
-    return <NavLink to={item.to} end={item.to === '/'} style={pad} data-testid="mobile-menu-item" data-key={item.key} onClick={onNavigate}>{item.label}</NavLink>;
+    const here = isHere(item, current);
+    return <Link to={item.to} className={here ? 'active' : undefined} aria-current={here ? 'page' : undefined} style={pad} data-testid="mobile-menu-item" data-key={item.key} onClick={onNavigate}>{item.label}</Link>;
   }
 
   const isOpen = open.has(item.key) || (!open.has(`closed:${item.key}`) && holdsCurrent(item, current));
@@ -37,7 +45,7 @@ function Entry({ item, level, open, toggle, current, onNavigate }: {
     <div className="mobile-menu__branch" data-testid="mobile-menu-branch" data-key={item.key} data-open={isOpen ? 'true' : 'false'}>
       <div className="mobile-menu__head">
         {item.to ? (
-          <NavLink to={item.to} end={item.to === '/'} style={pad} className="mobile-menu__label" onClick={onNavigate}>{item.label}</NavLink>
+          <Link to={item.to} style={pad} className={`mobile-menu__label${isHere(item, current) ? ' active' : ''}`} aria-current={isHere(item, current) ? 'page' : undefined} onClick={onNavigate}>{item.label}</Link>
         ) : (
           <button type="button" style={pad} className="mobile-menu__label" onClick={() => toggle(item.key)} aria-expanded={isOpen} aria-controls={panelId}>{item.label}</button>
         )}
