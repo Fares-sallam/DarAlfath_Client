@@ -7,7 +7,7 @@ import { STRIP_ARRANGEMENTS, STRIP_ARRANGEMENT_DEFAULT, TONES, clampStrength, PA
 
 /* ── What a block can be, and the choices each one offers ─────────────────────────────────── */
 
-export const BLOCK_KINDS = ['link', 'offer', 'image', 'heading', 'text', 'divider'] as const;
+export const BLOCK_KINDS = ['link', 'offer', 'image', 'heading', 'text', 'divider', 'survey'] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
 export const BLOCK_KIND_LABEL: Record<BlockKind, string> = {
@@ -17,6 +17,7 @@ export const BLOCK_KIND_LABEL: Record<BlockKind, string> = {
   heading: 'عنوان',
   text: 'نص',
   divider: 'فاصل',
+  survey: 'استبيان',
 };
 
 /** Colours come from the house palette only. `primary` follows the theme: navy by day, sea green by night. */
@@ -288,6 +289,7 @@ export function cleanLook(kind: BlockKind, raw: unknown): Record<string, unknown
     case 'image': return { showCaption: l.showCaption, ...(l.newTab === null ? {} : { newTab: l.newTab }) };
     case 'heading': return { align: l.align, size: l.size };
     case 'text': return { align: l.align, size: l.size };
+    case 'survey': return { style: l.style, ...toneOf(l), ...iconOf(l) };
     case 'divider': return { type: l.dividerType, length: l.dividerLength, ...(l.dividerType === 'pattern' || l.dividerType === 'ornament' ? { arrangement: l.stripArrangement } : {}) };
   }
 }
@@ -491,6 +493,9 @@ export function validateBlock(b: LinksBlock): string[] {
       break;
     case 'text':
       if (!b.body.trim()) problems.push('النص مطلوب');
+      break;
+    case 'survey':
+      if (!b.title.trim()) problems.push('اسم الزرار مطلوب');
       break;
     case 'divider':
       break;

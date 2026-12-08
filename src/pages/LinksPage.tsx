@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import LinksPageView, { LinksPageClosed, LinksPageSkeleton } from '@/components/links/LinksPageView';
 import { useLinksPage } from '@/hooks/useLinksPage';
+import { submitExperienceSurvey, useExperienceSurvey } from '@/hooks/useExperienceSurvey';
 import { useTheme } from '@/contexts/ThemeContext';
 import { siteOrigin, useSeo } from '@/hooks/useSeo';
 import { linksPageSeo } from '@/lib/seo';
@@ -21,6 +22,8 @@ const FALLBACK_BLOCKS: LinksBlock[] = [
 export default function LinksPage() {
   const { data, isLoading } = useLinksPage();
   const { theme, toggleTheme } = useTheme();
+  // the survey's own content is only fetched when the page has a button that opens it
+  const survey = useExperienceSurvey(!!data?.blocks.some((b) => b.kind === 'survey'));
 
   const settings = data?.settings ?? DEFAULT_LINKS_SETTINGS;
   useSeo(linksPageSeo(settings, siteOrigin()));
@@ -44,6 +47,7 @@ export default function LinksPage() {
       theme={theme}
       onToggleTheme={toggleTheme}
       internalBasePath={STORE_BASE_PATH}
+      survey={{ config: survey.data ?? null, onSubmit: submitExperienceSurvey }}
     />
   );
 }

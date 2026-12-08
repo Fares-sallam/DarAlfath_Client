@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type AnchorHTMLAttributes, type CSSProperties, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type AnchorHTMLAttributes, type CSSProperties, type MouseEvent } from 'react';
 import { Check, ChevronLeft, Clock, Copy, Moon, Sun } from 'lucide-react';
 import { LinkIcon } from './linkIcons';
+import SurveyDialog from './SurveyDialog';
+import { surveyReady, type AnswerValue, type SurveyConfig } from '@/lib/experienceSurvey';
 import { BRAND_COLORS, patternFactor, readableOn, seedFrom, shade, stripTones, type StripArrangement, type Tone } from '@/lib/appearance';
 import {
   TONEABLE_STYLES, classifyUrl, hasBrandColor, endsLabel, groupBlocks, isImageUrl, isLive, resolveLook, sortBlocks,
@@ -17,6 +19,13 @@ const SITE_NAME = 'دار الفتح للنشر والتوزيع';
 
 export type LinksTheme = 'light' | 'dark';
 
+/** What the survey button needs: the survey (null: not ready, so the button is not drawn) and how to send an answer. */
+export interface SurveyBinding {
+  config: SurveyConfig | null;
+  /** Sends the answers; rejects with an Error whose message the customer reads. Absent in the dashboard preview. */
+  onSubmit?: (answers: { q: string; value: AnswerValue }[], honeypot: string) => Promise<void>;
+}
+
 interface Ctx {
   theme: LinksTheme;
   /** The dashboard's preview: nothing navigates, nothing animates in. */
@@ -25,6 +34,9 @@ interface Ctx {
   onNavigate?: (to: string) => void;
   /** Root prepended to legacy internal links saved before the store moved below /store. */
   internalBasePath?: string;
+  survey?: SurveyBinding;
+  /** Opens the survey window; the button that was pressed gets the focus back when it closes. */
+  openSurvey: (opener: HTMLElement) => void;
 }
 
 function internalHref(href: string, base = ''): string {
@@ -238,6 +250,33 @@ function BlockView({ block, ctx }: { block: LinksBlock; ctx: Ctx }) {
     case 'text':
       return block.body.trim() ? <p className={`lp-text lp-align-${look.align} lp-size-${look.size}`}>{block.body}</p> : null;
 
+    case 'survey': {
+      // On the page the button only appears when there is a survey to answer; the dashboard's preview always draws it.
+      if (!ctx.preview && !surveyReady(ctx.survey?.config)) return null;
+      const hasIcon = !!block.icon;
+      const brand = look.iconColor === 'brand' && hasBrandColor(block.icon);
+      return (
+        <button
+          type="button"
+          className={`lp-btn lp-c-${look.style}${hasIcon ? '' : ' lp-btn--plain'}`}
+          style={toneStyle(look.style, look.tone, ctx.theme) ?? undefined}
+          aria-haspopup="dialog"
+          data-testid="survey-button"
+          onClick={(event) => {
+            if (!ctx.preview) ctx.openSurvey(event.currentTarget);
+          }}
+        >
+          {hasIcon && <span className={`lp-btn__icon${brand ? ' lp-btn__icon--brand' : ''}`}><LinkIcon name={block.icon} size={22} brand={brand} /></span>}
+          <span className="lp-btn__text">
+            <span className="lp-btn__title">{block.title}</span>
+            {block.body && <span className="lp-btn__sub">{block.body}</span>}
+          </span>
+          {block.badge && <span className="lp-badge">{block.badge}</span>}
+          {hasIcon && <ChevronLeft className="lp-btn__arrow" size={18} aria-hidden="true" />}
+        </button>
+      );
+    }
+
     case 'divider':
       return <Divider type={look.dividerType} length={look.dividerLength} arrangement={look.stripArrangement} seed={seedFrom(block.id)} />;
   }
@@ -254,6 +293,8 @@ interface Props {
   preview?: boolean;
   onNavigate?: (to: string) => void;
   internalBasePath?: string;
+  /** The survey behind the «تقييم التجربة» button. Absent: that button is not drawn on the page. */
+  survey?: SurveyBinding;
   now?: Date;
 }
 
@@ -267,8 +308,19 @@ function rootClass(settings: LinksPageSettings, preview: boolean) {
   ].filter(Boolean).join(' ');
 }
 
-export default function LinksPageView({ settings, blocks, theme, onToggleTheme, preview = false, onNavigate, internalBasePath, now }: Props) {
-  const ctx: Ctx = { theme, preview, onNavigate, internalBasePath };
+export default function LinksPageView({ settings, blocks, theme, onToggleTheme, preview = false, onNavigate, internalBasePath, survey, now }: Props) {
+  const [surveyOpen, setSurveyOpen] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const openSurvey = useCallback((el: HTMLElement) => {
+    opener.current = el;
+    setSurveyOpen(true);
+  }, []);
+  const closeSurvey = useCallback(() => {
+    setSurveyOpen(false);
+    // after the window has left, the button that opened it gets the focus back
+    window.setTimeout(() => opener.current?.focus(), 0);
+  }, []);
+  const ctx: Ctx = { theme, preview, onNavigate, internalBasePath, survey, openSurvey };
   const items = groupBlocks(sortBlocks(blocks).filter((b) => isLive(b, now ?? new Date())));
   const hasTitle = settings.title.trim() !== '';
 
@@ -325,6 +377,16 @@ export default function LinksPageView({ settings, blocks, theme, onToggleTheme, 
           {settings.footer_text.trim() && <p>{settings.footer_text.trim()}</p>}
         </footer>
       </div>
+
+      {surveyOpen && !preview && survey && surveyReady(survey.config) && survey.onSubmit && (
+        <SurveyDialog
+          config={survey.config}
+          theme={theme}
+          shape={`lp-shape-${settings.button_shape}`}
+          onClose={closeSurvey}
+          onSubmit={survey.onSubmit}
+        />
+      )}
     </div>
   );
 }
