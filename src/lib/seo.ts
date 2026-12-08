@@ -402,6 +402,33 @@ export function bookSummaryFor(book: Pick<SeoBook, 'title' | 'author' | 'categor
   return parts.join(' ');
 }
 
+/** Google's product category for a printed or digital book ("Media > Books", id 784). A store category name is not a valid value there. */
+export const GOOGLE_BOOK_CATEGORY = 'Media > Books';
+/** Policy page text (src/data/policies.ts, section "returns"): a print book can be returned within 14 days of receiving it. */
+export const RETURN_WINDOW_DAYS = 14;
+/** Lowest first-weight-tier shipping price in the live `shipping_rates` table (EGP, 2026-12-09). Rates really run from this up to 275 by governorate and weight, so it is a "from" price: re-check when the rates change. */
+export const SHIPPING_FROM_EGP = 130;
+
+/** Return policy of a print copy, as written on the policies page. Digital copies are not sold through this offer. */
+export function merchantReturnPolicy(origin: string) {
+  return {
+    '@type': 'MerchantReturnPolicy',
+    applicableCountry: 'EG',
+    returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+    merchantReturnDays: RETURN_WINDOW_DAYS,
+    merchantReturnLink: absoluteUrl(origin, '/store/policies'),
+  };
+}
+
+/** Where a print copy ships and from what price (the exact fee depends on weight and governorate and is shown before the order is placed). */
+export function offerShippingDetails() {
+  return {
+    '@type': 'OfferShippingDetails',
+    shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'EG' },
+    shippingRate: { '@type': 'MonetaryAmount', value: SHIPPING_FROM_EGP, currency: 'EGP' },
+  };
+}
+
 export function bookSeo(book: SeoBook, origin: string): Seo {
   // One space between words, whatever the database has (a stray double space is common in titles).
   const title = book.title.replace(/\s+/g, ' ').trim();
@@ -418,6 +445,8 @@ export function bookSeo(book: SeoBook, origin: string): Seo {
     priceCurrency: offer.currency,
     ...(offer.inStock == null ? {} : { availability: offer.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' }),
     url,
+    hasMerchantReturnPolicy: merchantReturnPolicy(origin),
+    shippingDetails: offerShippingDetails(),
   } : undefined;
 
   const product = {
@@ -431,7 +460,7 @@ export function bookSeo(book: SeoBook, origin: string): Seo {
     ...(book.isbn ? { isbn: book.isbn } : {}),
     publisher: { '@type': 'Organization', name: SITE_NAME },
     brand: { '@type': 'Brand', name: SITE_NAME },
-    ...(book.categoryName ? { category: book.categoryName.trim() } : {}),
+    category: GOOGLE_BOOK_CATEGORY,
     ...(book.hasEbook ? { workExample: [{ '@type': 'Book', bookFormat: 'https://schema.org/EBook', name: `${title} (نسخة إلكترونية)`, inLanguage: 'ar', url }] } : {}),
     ...(offers ? { offers } : {}),
   };

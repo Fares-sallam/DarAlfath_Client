@@ -424,6 +424,29 @@ test('GEO: robots.txt يسمح صراحة لزواحف الـAI والبحث و�
   expect(open.trim().endsWith('Sitemap: https://darolfath.com/sitemap.xml')).toBe(true);
 });
 
+test('كتاب: بيانات التاجر كاملة (category صالح + سياسة الإرجاع + الشحن) وكلها من الـoffer الورقي بس', async () => {
+  const world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: [{ product_id: ID, is_available: true, available_stock: 5, is_digital: false, country_code: 'EG', currency: 'EGP', price: 35, new_price: 35 }] });
+  try {
+    const product = jsonLd(await (await pageHandler(request(`/api/page?kind=book&id=${ID}`))).text())[0] as any;
+    // Google's own taxonomy value, not the store's category name (that was reported as "invalid value in category").
+    expect(product.category).toBe('Media > Books');
+    expect(product.offers.hasMerchantReturnPolicy).toEqual({
+      '@type': 'MerchantReturnPolicy',
+      applicableCountry: 'EG',
+      returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+      merchantReturnDays: 14,
+      merchantReturnLink: 'https://darolfath.com/store/policies',
+    });
+    expect(product.offers.shippingDetails).toEqual({
+      '@type': 'OfferShippingDetails',
+      shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'EG' },
+      shippingRate: { '@type': 'MonetaryAmount', value: 130, currency: 'EGP' },
+    });
+  } finally {
+    world.restore();
+  }
+});
+
 test('كتاب: مخزون خالص بيتقال في البيانات المنظمة، ومفيش ادعاء لو مش معروف', async () => {
   let world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: [{ product_id: ID, is_available: false, available_stock: 0, is_digital: false, country_code: 'EG', currency: 'EGP', price: 35, new_price: 35 }] });
   try {
