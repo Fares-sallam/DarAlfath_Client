@@ -144,9 +144,22 @@ export function surveyReady(config: SurveyConfig | null | undefined): config is 
 
 /* ── Making and checking questions (the dashboard) ────────────────────────────────────────── */
 
+/** A version-4 UUID (the database column is a uuid), even where crypto.randomUUID is missing (an address that is not https). */
+function newId(): string {
+  const c = typeof crypto !== 'undefined' ? crypto : undefined;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (c && typeof c.getRandomValues === 'function') c.getRandomValues(bytes);
+  else for (let i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const h = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 export function makeQuestion(kind: QuestionKind, patch: Partial<SurveyQuestion> = {}): SurveyQuestion {
   return {
-    id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    id: newId(),
     sort_order: 0,
     kind,
     label: '',
@@ -225,22 +238,38 @@ export function settingsToRow(s: SurveySettings) {
 export type AnswerValue = string | string[] | number;
 export type SurveyAnswers = Record<string, AnswerValue | undefined>;
 
-/** Spaces tidied, control characters dropped (a line break survives in a long text). */
+/** What reorders text on the owner's screen (right-to-left overrides, embeddings and isolates): never kept. */
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
+/** Nothing a person can see: spaces and the invisible "format" characters (zero-width space, joiners, marks, BOM, soft hyphen). */
+const NOTHING_VISIBLE = /^[\s\p{Cf}]*$/u;
+
+/**
+ * A text as it is stored: only a string is a text (anything else is "not answered"); control characters, a lone half of an
+ * emoji (the database refuses it in json) and right-to-left overrides are dropped; spaces tidied (a line break survives in a
+ * long text); a text with nothing visible in it is empty; cut at `max` characters (whole characters, never half an emoji).
+ */
 export function cleanText(value: unknown, max: number, keepLines = false): string {
-  const t = String(value ?? '')
-    .replace(keepLines ? /[\u0000-\u0009\u000B-\u001F\u007F]/g : /[\u0000-\u001F\u007F]/g, ' ')
+  if (typeof value !== 'string') return '';
+  const t = Array.from(value)
+    .filter((ch) => ch.length === 2 || ch < '\ud800' || ch > '\udfff')
+    .join('')
+    .replace(BIDI_CONTROLS, '')
+    .replace(/[\u2028\u2029]/g, keepLines ? '\n' : ' ')
+    .replace(keepLines ? /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g : /[\u0000-\u001F\u007F-\u009F]/g, ' ')
     .replace(/[ \t]+/g, ' ')
     .replace(/ ?\n ?/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-  return t.slice(0, max);
+  if (NOTHING_VISIBLE.test(t)) return '';
+  return Array.from(t).slice(0, max).join('').trimEnd();
 }
 
 /** The value of a question as it will be stored, or null when it is not answered. Throws nothing: a bad value is "not answered". */
 export function readAnswer(q: Pick<SurveyQuestion, 'kind' | 'options'>, raw: unknown): AnswerValue | null {
   switch (q.kind) {
     case 'rating': {
-      const n = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
+      // a number, or a lone digit written as text; "3.0", "0x3", "1e0" and "+3" are not a rating
+      const n = typeof raw === 'string' ? (/^[1-5]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN) : raw;
       return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= LIMITS.stars ? n : null;
     }
     case 'single': {
@@ -387,12 +416,16 @@ export function summarizeResponses(responses: SurveyResponse[], order: string[] 
   for (const r of [...responses].sort((a, b) => b.created_at.localeCompare(a.created_at))) {
     for (const a of r.answers) {
       if (a.kind === 'short_text' || a.kind === 'long_text') continue;
-      let s = byQ.get(a.q);
+      // a value that cannot be one of this kind's answers (stars outside 1-5, a number given to a choice) is not counted
+      if (a.kind === 'rating' ? !(typeof a.value === 'number' && Number.isInteger(a.value) && a.value >= 1 && a.value <= LIMITS.stars) : typeof a.value === 'number') continue;
+      // one line per question AND type: if the owner changed a question's type later, stars are not mixed with choices
+      const key = `${a.q}|${a.kind}`;
+      let s = byQ.get(key);
       if (!s) {
         s = { q: a.q, kind: a.kind, label: a.label, answered: 0, sum: 0 };
         if (a.kind === 'rating') s.rating = { mean: 0, counts: Array.from({ length: LIMITS.stars }, () => 0) };
         else s.choices = [];
-        byQ.set(a.q, s);
+        byQ.set(key, s);
       }
       s.answered += 1;
       if (a.kind === 'rating' && typeof a.value === 'number' && s.rating) {

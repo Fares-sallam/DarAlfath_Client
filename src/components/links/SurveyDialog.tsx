@@ -150,6 +150,8 @@ export default function SurveyDialog({ config, theme, shape = 'lp-shape-rounded'
   const [phase, setPhase] = useState<'form' | 'sending' | 'done'>('form');
   const [honeypot, setHoneypot] = useState('');
   const panel = useRef<HTMLDivElement>(null);
+  // a second send while one is on its way (a double click, Enter twice) is ignored even before the screen redraws
+  const inFlight = useRef(false);
   const titleId = useId();
   const introId = useId();
   const sending = phase === 'sending';
@@ -166,6 +168,11 @@ export default function SurveyDialog({ config, theme, shape = 'lp-shape-rounded'
       html.style.overflow = previous;
     };
   }, [inline]);
+
+  // After the thank-you message appears, focus moves onto it (the form it replaced is gone, so focus would otherwise fall to the page).
+  useEffect(() => {
+    if (phase === 'done') panel.current?.querySelector<HTMLElement>('.lp-thanks')?.focus({ preventScroll: true });
+  }, [phase]);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape' && !sending) {
@@ -196,7 +203,7 @@ export default function SurveyDialog({ config, theme, shape = 'lp-shape-rounded'
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (sending) return;
+    if (sending || inFlight.current) return;
     const missing = missingRequired(questions, answers);
     if (Object.keys(missing).length > 0) {
       setErrors(missing);
@@ -211,15 +218,17 @@ export default function SurveyDialog({ config, theme, shape = 'lp-shape-rounded'
       setFailure('جاوب على سؤال واحد على الأقل.');
       return;
     }
+    inFlight.current = true;
     setPhase('sending');
     setFailure(null);
     try {
       await onSubmit(payload, honeypot);
       setPhase('done');
-      panel.current?.querySelector<HTMLElement>('.lp-thanks')?.focus();
     } catch (err) {
       setFailure(err instanceof Error && err.message ? err.message : 'تعذّر الإرسال. حاول مرة أخرى بعد قليل.');
       setPhase('form');
+    } finally {
+      inFlight.current = false;
     }
   };
 
@@ -271,11 +280,22 @@ export default function SurveyDialog({ config, theme, shape = 'lp-shape-rounded'
               {questions.map((q) => (
                 <Question key={q.id} q={q} value={answers[q.id]} error={errors[q.id]} onChange={(v) => set(q.id, v)} disabled={sending} />
               ))}
-              {/* a field people cannot see: only a script fills it in */}
+              {/* A field people cannot see: only a script fills it in. Its name and label are deliberately dull, because a browser
+                  or a password manager that fills "website", "url" or "name"-like fields would silently drop a real person's answer. */}
               <div className="lp-hp" aria-hidden="true">
                 <label>
-                  الموقع
-                  <input type="text" name="website" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} />
+                  اتركه فارغًا
+                  <input
+                    type="text"
+                    name="lp_extra_note"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-form-type="other"
+                    value={honeypot}
+                    onChange={(e) => setHoneypot(e.target.value)}
+                  />
                 </label>
               </div>
             </div>
