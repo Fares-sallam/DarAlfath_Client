@@ -82,6 +82,12 @@ button {
   padding-block: 22px 44px;
 }
 
+/* The footer keeps its place but is not painted until the page's first data is in (StoreLayout): a footer that is on screen
+   and then pushed down by the content arriving is the page's biggest layout shift. */
+.app-shell--booting .site-footer {
+  visibility: hidden;
+}
+
 .page-sections {
   display: grid;
   gap: 22px;

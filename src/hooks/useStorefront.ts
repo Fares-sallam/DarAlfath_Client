@@ -1095,6 +1095,20 @@ export function useProductMetadata(productId?: string) {
 }
 
 /** The messages in the strip under the header: only live ones reach here (on, and inside their dates). */
+/** The strip as the visitor last saw it: drawn at once on the next page, so it does not push the page down when it arrives. */
+const ANNOUNCEMENTS_CACHE = 'dar-announcements-v1';
+
+function cachedAnnouncements(): AnnouncementItem[] | undefined {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(ANNOUNCEMENTS_CACHE) ?? 'null') as unknown;
+    return Array.isArray(stored)
+      ? stored.filter((item): item is AnnouncementItem => !!item && typeof (item as AnnouncementItem).id === 'string' && typeof (item as AnnouncementItem).message === 'string')
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function useAnnouncements() {
   return useQuery({
     queryKey: ['site-announcements'],
@@ -1107,8 +1121,16 @@ export function useAnnouncements() {
         .order('sort_order', { ascending: true })
         .order('created_at', { ascending: true });
       if (error || !data) return [];
+      try {
+        window.localStorage.setItem(ANNOUNCEMENTS_CACHE, JSON.stringify(data));
+      } catch {
+        /* storage full or blocked: the strip just arrives late, as before */
+      }
       return data as AnnouncementItem[];
     },
+    // updatedAt 0: what was cached is shown straight away but counts as stale, so it is fetched again at once
+    initialData: cachedAnnouncements,
+    initialDataUpdatedAt: 0,
     staleTime: 5 * 60_000,
   });
 }
