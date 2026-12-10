@@ -12,12 +12,13 @@ import { APP_SHELL, LEGACY_APP_SHELL } from '../../api/_shared';
 // Nothing here needs a browser or a network.
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-type Rule = { source: string; destination?: string; headers?: { key: string; value: string }[] };
+type Rule = { source: string; destination?: string; headers?: { key: string; value: string }[]; has?: unknown; missing?: unknown };
 const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')) as { rewrites: Rule[]; redirects: Rule[]; headers: Rule[] };
 
 test('vercel.json: كل مسار مالوش صفحة بيروح لـ app.html، والجذر لدالة صفحة الروابط، والمتجر لدالة الرئيسية', () => {
   const rewrites = config.rewrites;
-  expect(rewrites[rewrites.length - 1]).toEqual({ source: '/(.*)', destination: APP_SHELL });
+  // an address that is no page of the site is answered with a real 404 (the app still draws "page not found" in it)
+  expect(rewrites[rewrites.length - 1]).toEqual({ source: '/(.*)', destination: '/api/page?kind=notfound' });
   expect(rewrites.find((r) => r.source === '/')?.destination).toBe('/api/page?kind=links');
   expect(rewrites.find((r) => r.source === '/store')?.destination).toBe('/api/page?kind=home');
   // the function's own rules come before the catch-all
@@ -26,6 +27,51 @@ test('vercel.json: كل مسار مالوش صفحة بيروح لـ app.html، 
   expect(JSON.stringify(config)).not.toContain('index.html');
   expect(APP_SHELL).toBe('/app.html');
   expect(LEGACY_APP_SHELL).toBe('/index.html');
+});
+
+/** vercel.json's `source` as a pattern: `:name` is one path segment, the rest is already a regular expression. */
+const matches = (source: string, pathname: string) => new RegExp(`^${source.replace(/:[A-Za-z]+\*/g, '.*').replace(/:[A-Za-z]+/g, '[^/]+')}/?$`).test(pathname);
+/** What the first matching rewrite sends an address to (rewrites are tried in order). */
+const routeOf = (pathname: string) => config.rewrites.find((r) => matches(r.source, pathname))?.destination;
+
+test('vercel.json: كل صفحة معرّفة في App.tsx ليها مسار يوصّلها، فمفيش صفحة حقيقية تتحوّل لـ404', () => {
+  const app = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  const routes = [...app.matchAll(/<Route\s+(?:index|path="([^"]*)")/g)].map((m) => m[1]).filter((p) => p !== '*');
+  expect(routes.length).toBeGreaterThan(15); // the parse found the routes
+  for (const route of routes) {
+    // `/` is the links page; the store's own routes live under /store
+    const pathname = route === undefined || route === '/' ? '/store' : route === '/links' ? '/links' : `/store/${route.replace(/:[A-Za-z]+/g, 'sample')}`;
+    // `/links` is the old address of the root: a redirect, answered before any rewrite
+    if (pathname === '/links') { expect(config.redirects.some((r) => r.source === '/links')).toBe(true); continue; }
+    const destination = routeOf(pathname);
+    expect(destination, pathname).toBeTruthy();
+    expect(destination, `${pathname} must not be answered with 404`).not.toContain('notfound');
+  }
+});
+
+test('vercel.json: العناوين اللي مش صفحات (رابط عشوائي، مسار مجهول تحت /store) بتتجاوب 404 حقيقي', () => {
+  for (const pathname of ['/7s5sc', '/%D8%B4%D9%87%D8%B1', '/شهر', '/store/nonsense', '/store/books/extra', '/store/book', '/store/account/other', '/index.html']) {
+    expect(routeOf(pathname), pathname).toBe('/api/page?kind=notfound');
+  }
+  // …and the real ones are not caught by it
+  expect(routeOf('/store/cart')).toBe(APP_SHELL);
+  expect(routeOf('/store/account/orders/abc/edit')).toBe(APP_SHELL);
+  expect(routeOf('/store/group/c8a67fe7-4f66-4b6e-9bb9-b11dd7389919')).toBe(APP_SHELL);
+  expect(routeOf('/store/departments')).toBe('/api/page?kind=departments');
+  expect(routeOf('/store/book/0b617ab5-2d5a-4915-82bb-0f911a2ca678')).toBe('/api/page?kind=book&id=:id');
+  expect(routeOf('/sitemap.xml')).toBe('/api/sitemap');
+});
+
+test('vercel.json: صفحات الزائر الخاصة (سلة، دفع، حساب، مفضلة، عروض، مجموعة) معلّمة noindex من الـheader', () => {
+  // (the rules that only apply on other hosts or with a query, such as the vercel.app one, are not about the site's own pages)
+  const noindexed = (pathname: string) => config.headers.some((h) => !('has' in h) && !('missing' in h) && matches(h.source, pathname) && h.headers?.some((x) => x.key === 'X-Robots-Tag' && /noindex/.test(x.value)));
+  for (const pathname of ['/store/cart', '/store/checkout', '/store/account', '/store/account/orders', '/store/account/orders/abc/edit', '/store/payment/result', '/store/wishlist', '/store/offers', '/store/group/abc', '/store/unsubscribe-cart']) {
+    expect(noindexed(pathname), pathname).toBe(true);
+  }
+  // public pages are untouched
+  for (const pathname of ['/store', '/store/books', '/store/categories', '/store/departments', '/store/contact', '/store/policies', '/store/book/abc']) {
+    expect(noindexed(pathname), pathname).toBe(false);
+  }
 });
 
 test('vercel.json: ملف app.html نفسه مش صفحة تظهر في نتايج البحث', () => {

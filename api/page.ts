@@ -211,8 +211,14 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
     return { seo: staticSeo('categories', origin), status: 200, initialHtml: catalogInitialHtml('categories', origin, { categories }) };
   }
 
-  if (kind === 'contact' || kind === 'policies') {
+  if (kind === 'contact' || kind === 'policies' || kind === 'departments') {
     return { seo: staticSeo(kind, origin), status: 200 };
+  }
+
+  if (kind === 'notfound') {
+    // An address that is not a page of the site: answered with the app (so a visitor sees the "page not found" screen) but with the
+    // status and tags that tell a crawler it is not a page, instead of a 200 titled and canonical-ed like the store's home.
+    return { seo: { ...staticSeo('home', origin), title: titleFor('الصفحة غير موجودة'), noindex: true, jsonLd: undefined }, status: 404 };
   }
   return null;
 }

@@ -1,13 +1,10 @@
 import StoreDepartments from '@/components/StoreDepartments';
-import { useSeo } from '@/hooks/useSeo';
-import { titleFor } from '@/lib/seo';
+import { siteOrigin, useSeo } from '@/hooks/useSeo';
+import { staticSeo } from '@/lib/seo';
 
 export default function DepartmentsPage() {
-  useSeo({
-    title: titleFor('أقسام المتجر'),
-    description: 'تصفح أقسام دار الفتح واختر القسم المناسب للوصول إلى كتبه.',
-    path: '/store/departments',
-  });
+  // the same title, description and address the edge function writes into the page a crawler is sent
+  useSeo(staticSeo('departments', siteOrigin()));
 
   return (
     <div className="page-sections">

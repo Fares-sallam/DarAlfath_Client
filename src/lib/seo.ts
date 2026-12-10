@@ -89,6 +89,11 @@ export const STATIC_SEO: Record<string, { title: string; description: string; pa
     description: 'الكتب الإلكترونية من دار الفتح: نسخ رقمية من كتب التجويد والنحو والإملاء والقراءة والمناهج، تُقرأ داخل تطبيق دار الفتح.',
     path: '/store/books?ebook=1',
   },
+  departments: {
+    title: titleFor('أقسام المتجر'),
+    description: 'تصفح أقسام دار الفتح واختر القسم المناسب للوصول إلى كتبه.',
+    path: '/store/departments',
+  },
   contact: {
     title: titleFor('تواصل معنا'),
     description: 'تواصل مع فريق دار الفتح للنشر والتوزيع للاستفسار عن الكتب والطلبات والشحن.',
@@ -485,6 +490,31 @@ export function bookSeo(book: SeoBook, origin: string): Seo {
   };
 }
 
+/**
+ * What a buyer (or an AI assistant that does not run JavaScript) asks about a book before ordering, answered from the store's own
+ * policies (src/data/policies.ts: payment, shipping, returns, e-book licence). Shown only where it is true for this book.
+ */
+export function bookFaqs(book: Pick<SeoBook, 'title' | 'hasEbook' | 'physicalOffer'>): { q: string; a: string }[] {
+  const title = plainText(book.title);
+  const faqs: { q: string; a: string }[] = [
+    { q: `كيف أطلب ${title}؟`, a: 'أضف الكتاب إلى السلة من صفحته وأكمل الطلب بحسابك في متجر دار الفتح؛ يظهر إجمالي الطلب مع رسوم الشحن قبل التأكيد.' },
+  ];
+  if (book.physicalOffer) {
+    faqs.push({ q: 'هل يُشحن الكتاب إلى جميع المحافظات؟', a: 'نعم، يُشحن إلى جميع محافظات مصر، وتُحسب رسوم الشحن حسب الوزن والمحافظة وتظهر قبل تأكيد الطلب.' });
+  }
+  faqs.push({
+    q: 'ما طرق الدفع؟',
+    a: `${book.physicalOffer ? 'الدفع عند الاستلام للنسخ الورقية داخل الدول المتاحة لهذه الخدمة، أو ' : ''}إلكترونيًا ببطاقة بنكية أو Apple Pay أو محفظة إلكترونية.`,
+  });
+  if (book.hasEbook) {
+    faqs.push({ q: 'كيف أقرأ النسخة الإلكترونية؟', a: 'بعد الشراء تُقرأ النسخة الإلكترونية داخل تطبيق دار الفتح بحسابك.' });
+  }
+  if (book.physicalOffer) {
+    faqs.push({ q: 'هل يمكن إرجاع الكتاب؟', a: `يمكن إرجاع النسخة الورقية خلال ${RETURN_WINDOW_DAYS} يومًا من الاستلام وفق سياسة المتجر.` });
+  }
+  return faqs;
+}
+
 /** A readable first response for visitors and crawlers without JavaScript. React replaces this on load. */
 export function bookInitialHtml(book: SeoBook, origin: string): string {
   const title = escapeHtml(book.title.trim());
@@ -495,6 +525,7 @@ export function bookInitialHtml(book: SeoBook, origin: string): string {
   const category = book.categoryName?.trim();
   const cover = previewImage(book.coverUrl, origin);
   const safeCover = cover.startsWith('https://') ? cover : absoluteUrl(origin, LOGO_PATH);
+  const formats = [book.physicalOffer ? 'نسخة ورقية' : '', book.hasEbook ? 'نسخة إلكترونية' : ''].filter(Boolean).join('، ');
   const categoryLink = category && book.categorySlug
     ? `<a href="${escapeHtml(absoluteUrl(origin, `/store/books?category=${encodeURIComponent(book.categorySlug)}`))}">${escapeHtml(category)}</a>`
     : category ? `<span>${escapeHtml(category)}</span>` : '';
@@ -510,7 +541,10 @@ export function bookInitialHtml(book: SeoBook, origin: string): string {
     <p>${summary}</p>
     <p>${description}</p>
     ${book.hasEbook ? '<p>متوفر أيضًا كتابًا إلكترونيًا يُقرأ داخل تطبيق دار الفتح.</p>' : ''}
-    <p>الناشر: ${escapeHtml(SITE_NAME)}</p></article>
+    <p>الناشر: ${escapeHtml(SITE_NAME)}</p>
+    <p>اللغة: العربية</p>
+    ${formats ? `<p>الصيغ المتاحة: ${formats}</p>` : ''}</article>
+    <section aria-label="أسئلة شائعة عن شراء الكتاب"><h2>أسئلة شائعة عن شراء هذا الكتاب</h2><dl>${bookFaqs(book).map((faq) => `<dt>${escapeHtml(faq.q)}</dt><dd>${escapeHtml(faq.a)}</dd>`).join('')}</dl><p><a href="${escapeHtml(absoluteUrl(origin, '/store/policies'))}">سياسات الشحن والاسترجاع والدفع</a></p></section>
     ${related.length ? `<section aria-label="كتب أخرى من نفس التصنيف"><h2>كتب أخرى${category ? ` من ${escapeHtml(category)}` : ''}</h2><ul>${related.map((other) => `<li><a href="${escapeHtml(absoluteUrl(origin, `/store/book/${other.id}`))}">${escapeHtml(plainText(other.title))}</a></li>`).join('')}</ul></section>` : ''}
   </main>`;
 }

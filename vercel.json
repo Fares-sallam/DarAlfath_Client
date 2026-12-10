@@ -62,6 +62,18 @@
       ]
     },
     {
+      "source": "/store/(cart|checkout|account|payment|wishlist|offers|group|unsubscribe-cart)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, follow" }
+      ]
+    },
+    {
+      "source": "/store/(cart|checkout|account|payment|wishlist|offers|group|unsubscribe-cart)/(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, follow" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "has": [
         {
@@ -741,8 +753,32 @@
       "destination": "/api/page?kind=links"
     },
     {
-      "source": "/(.*)",
+      "source": "/store/departments",
+      "destination": "/api/page?kind=departments"
+    },
+    {
+      "source": "/store/(offers|wishlist|cart|checkout|unsubscribe-cart|account|payment)",
       "destination": "/app.html"
+    },
+    {
+      "source": "/store/account/(orders|downloads)",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/store/account/orders/:orderId/edit",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/store/payment/result",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/store/group/:itemId",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/api/page?kind=notfound"
     }
   ]
 }

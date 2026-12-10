@@ -635,7 +635,7 @@ test('sitemap.xml من الشجرة: تصنيف وسلسلة وقسم فيهم �
 test('الصفحات الأساسية: لكل صفحة عنوان ووصف ورابط', async () => {
   const world = mockWorld({});
   try {
-    for (const [kind, title, canonicalPath] of [['contact', 'تواصل معنا', '/store/contact'], ['policies', 'سياسة المتجر', '/store/policies'], ['categories', 'التصنيفات', '/store/categories']] as const) {
+    for (const [kind, title, canonicalPath] of [['contact', 'تواصل معنا', '/store/contact'], ['policies', 'سياسة المتجر', '/store/policies'], ['categories', 'التصنيفات', '/store/categories'], ['departments', 'أقسام المتجر', '/store/departments']] as const) {
       const html = await (await pageHandler(request(`/api/page?kind=${kind}`))).text();
       expect(html, kind).toContain(`<title>${title} — دار الفتح للنشر والتوزيع</title>`);
       expect(meta(html, 'property', 'og:url'), kind).toBe(`https://darolfath.com${canonicalPath}`);
@@ -818,6 +818,64 @@ test('الصفحة الأولى للكتاب: جملة تعريف، وروابط
   expect(html).toContain('<a href="https://darolfath.com/store/book/b2">الهدية الجزء الثاني</a>');
   expect(html).not.toContain('store/book/a1"');
   expect(bookInitialHtml({ id: 'c3', title: 'ب', related: [] }, 'https://darolfath.com')).not.toContain('كتب أخرى');
+});
+
+test('الصفحة الأولى للكتاب: اللغة والصيغ وأسئلة الشراء، ومش بتدّعي حاجة مش حقيقية للكتاب ده', () => {
+  const both = bookInitialHtml(
+    { id: 'a1', title: 'الهدية الجزء الأول', hasEbook: true, physicalOffer: { price: 17, currency: 'EGP', inStock: true } },
+    'https://darolfath.com',
+  );
+  expect(both).toContain('<p>اللغة: العربية</p>');
+  expect(both).toContain('<p>الصيغ المتاحة: نسخة ورقية، نسخة إلكترونية</p>');
+  expect(both).toContain('<h2>أسئلة شائعة عن شراء هذا الكتاب</h2>');
+  expect(both).toContain('<dt>كيف أطلب الهدية الجزء الأول؟</dt>');
+  expect(both).toContain('يُشحن إلى جميع محافظات مصر');
+  expect(both).toContain('الدفع عند الاستلام للنسخ الورقية');
+  expect(both).toContain('تُقرأ النسخة الإلكترونية داخل تطبيق دار الفتح');
+  expect(both).toContain('خلال 14 يومًا من الاستلام');
+  expect(both).toContain('href="https://darolfath.com/store/policies"');
+
+  // An e-book only: no shipping, no cash on delivery, no returns of a print copy.
+  const digital = bookInitialHtml({ id: 'd4', title: 'كتاب رقمي', hasEbook: true, physicalOffer: null }, 'https://darolfath.com');
+  expect(digital).toContain('<p>الصيغ المتاحة: نسخة إلكترونية</p>');
+  expect(digital).toContain('تُقرأ النسخة الإلكترونية داخل تطبيق دار الفتح');
+  for (const claim of ['يُشحن إلى جميع محافظات', 'الدفع عند الاستلام', 'يمكن إرجاع']) expect(digital).not.toContain(claim);
+
+  // Print only: no e-book answer.
+  const print = bookInitialHtml({ id: 'p5', title: 'كتاب ورقي', hasEbook: false, physicalOffer: { price: 10, currency: 'EGP', inStock: true } }, 'https://darolfath.com');
+  expect(print).toContain('<p>الصيغ المتاحة: نسخة ورقية</p>');
+  expect(print).not.toContain('كيف أقرأ النسخة الإلكترونية');
+
+  // Nothing known about the formats: the formats line is left out rather than guessed.
+  expect(bookInitialHtml({ id: 'u6', title: 'ب' }, 'https://darolfath.com')).not.toContain('الصيغ المتاحة');
+});
+
+test('عنوان مش صفحة من الموقع: 404 وnoindex، وبيرجّع صفحة التطبيق عشان الزائر يشوف «الصفحة غير موجودة»', async () => {
+  const world = mockWorld({});
+  try {
+    const response = await pageHandler(request('/api/page?kind=notfound'));
+    expect(response.status).toBe(404);
+    expect(response.headers.get('x-robots-tag')).toBe('noindex');
+    expect(response.headers.get('cache-control')).not.toContain('s-maxage=300');
+    const html = await response.text();
+    expect(html.match(/<title>/g)).toHaveLength(1);
+    expect(html).toContain('<title>الصفحة غير موجودة — دار الفتح للنشر والتوزيع</title>');
+    expect(meta(html, 'name', 'robots')).toContain('noindex');
+    expect(html).toContain('id="root"'); // the app still loads and draws its own "not found" screen
+    expect(html).not.toContain('application/ld+json'); // no organisation / website data for a page that does not exist
+    expect(html).not.toContain('<main lang="ar"'); // no catalogue text written into it
+  } finally {
+    world.restore();
+  }
+
+  // The database being down changes nothing here: it is never asked.
+  const down = mockWorld({ products_public_catalog: 'fail' });
+  try {
+    expect((await pageHandler(request('/api/page?kind=notfound'))).status).toBe(404);
+    expect(down.queries).toEqual([]);
+  } finally {
+    down.restore();
+  }
 });
 
 test('الدومين: نسخة Vercel والدومين الرسمي يشيران إلى العنوان الأساسي', async () => {
