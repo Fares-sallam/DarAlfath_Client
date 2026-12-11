@@ -95,8 +95,9 @@ const open = async (page: Page, id = ORDER) => {
 };
 /** "1,234.5 ج.م" or "- 66 ج.م" → 1234.5 / 66 (the sign is dropped: the row's meaning says whether it comes off) */
 const amount = async (page: Page, testId: string) => {
-  const text = (await page.getByTestId(testId).first().innerText()).replace(/[^\d.,]/g, '').replace(/,/g, '');
-  return Number(text);
+  const text = (await page.getByTestId(testId).first().innerText()).replace(/,/g, '');
+  const m = /\d+(?:\.\d+)?/.exec(text);          // the first number; the currency «ج.م» has a dot of its own
+  return m ? Number(m[0]) : Number.NaN;
 };
 const nothingBroken = async (page: Page) => {
   const text = await root(page).innerText();
@@ -265,6 +266,62 @@ test('نسخة مجانية (اشترِ ٢ والتالتة مجانًا): سط�
   await expect(rows.nth(0).getByTestId('order-item-offer')).toHaveCount(0);
   await expect(rows.nth(1).getByTestId('order-item-offer')).toContainText('نسخة مجانية');
   await expect(rows.nth(1).getByTestId('order-item-list-price')).toHaveCount(0);       // a free copy has no «was/now»
+});
+
+/* ───────────────────────── «الإجمالي بدون الشحن» ───────────────────────── */
+
+/** the y position of a row's amount, to check the order of the rows from top to bottom */
+const rowY = (page: Page, testId: string) => page.getByTestId(testId).first().evaluate((el) => el.getBoundingClientRect().top);
+
+test('«الإجمالي بدون الشحن»: صف جديد بعد صفوف الخصم وقبل الشحن، قيمته الإجمالي بعد الخصم من غير الشحن', async ({ page }) => {
+  await setUp(page);
+  await open(page);
+  await expect(page.getByTestId('money-total-before-shipping')).toContainText('374');
+  await expect(page.getByTestId('money-total-before-shipping').locator('xpath=ancestor::div[1]')).toContainText('الإجمالي بدون الشحن');
+
+  // order on the page: subtotal, discount, the discount rows, THEN this row, then shipping, then the total
+  const ys = [await rowY(page, 'money-subtotal'), await rowY(page, 'money-discount'), await rowY(page, 'money-discount-amount'),
+    await rowY(page, 'money-total-before-shipping'), await rowY(page, 'money-shipping'), await rowY(page, 'money-total')];
+  expect(ys).toEqual([...ys].sort((a, b) => a - b));
+  expect(new Set(ys).size).toBe(ys.length);
+
+  // it is the real figure: total - shipping, and also subtotal - discount here
+  expect(await amount(page, 'money-total-before-shipping')).toBe((await amount(page, 'money-total')) - (await amount(page, 'money-shipping')));
+  expect(await amount(page, 'money-total-before-shipping')).toBe((await amount(page, 'money-subtotal')) - (await amount(page, 'money-discount')));
+  // same column as the other amounts (far left), not the explanation side
+  const lefts = await Promise.all(['money-total-before-shipping', 'money-shipping', 'money-total'].map((id) => page.getByTestId(id).evaluate((el) => Math.round(el.getBoundingClientRect().left))));
+  expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThan(2);
+});
+
+const BEFORE_SHIPPING: [string, Partial<Fake>, number][] = [
+  ['من غير أي خصم', { offers: [], orders: [order({ total_price: 504 })] }, 374],
+  ['كوبون نسبة', { offers: [], orders: [order({ total_price: 504 - 37.4, discount_amount: 37.4, coupon_id: 'c1', coupons: { code: 'P10', type: 'نسبة', value: 10 } })] }, 336.6],
+  ['عرض + كوبون', { orders: [order({ total_price: 484, discount_amount: 20, coupon_id: 'c1', coupons: { code: 'CP20', type: 'مبلغ ثابت', value: 20 } })] }, 354],
+  ['شحن مجاني بكوبون', { offers: [], orders: [order({ total_price: 374, shipping_cost: 0, coupon_id: 'c2', coupons: { code: 'FREE', type: 'شحن مجاني', value: 0 } })] }, 374],
+  ['كسور قروش', { offers: [], orders: [order({ total_price: 100.3, shipping_cost: 0.1, order_items: [item('a', { quantity: 1, price_per_item: 100.3 })] })] }, 100.2],
+  ['طلب مجاني (الإجمالي أقل من الشحن) مش بيظهر بالسالب', { offers: [], orders: [order({ total_price: 0, shipping_cost: 130, order_items: [item('a', { quantity: 1, price_per_item: 0 })] })] }, 0],
+  ['قاعدة البيانات رفضت قراءة العروض (الرقم من الطلب نفسه)', { failTables: ['discount_offers'] }, 374],
+];
+for (const [name, over, expected] of BEFORE_SHIPPING) {
+  test(`«الإجمالي بدون الشحن» ${name}: ${expected}`, async ({ page }) => {
+    await setUp(page, over);
+    await open(page);
+    await expect(page.getByTestId('money-total-before-shipping')).toHaveCount(1);
+    expect(await amount(page, 'money-total-before-shipping')).toBe(expected);
+    await expect(page.getByTestId('money-total-before-shipping')).not.toContainText('-');
+    await nothingBroken(page);
+  });
+}
+
+test('«الإجمالي بدون الشحن» بيتبع الطلب لما تفتح طلب تاني، من غير ما يفضل رقم الطلب القديم', async ({ page }) => {
+  await setUp(page, {
+    offers: [],
+    orders: [order({ total_price: 504 }), order({ id: 'ORD-2', total_price: 200, shipping_cost: 50, order_items: [item('b', { quantity: 1, price_per_item: 150 })] })],
+  });
+  await open(page);
+  expect(await amount(page, 'money-total-before-shipping')).toBe(374);
+  await open(page, 'ORD-2');
+  expect(await amount(page, 'money-total-before-shipping')).toBe(150);
 });
 
 /* ───────────────────────── hostile and broken answers ───────────────────────── */
