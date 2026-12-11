@@ -60,6 +60,19 @@ export default defineConfig({
         main: path.resolve(__dirname, 'index.html'),
         captcha: path.resolve(__dirname, 'captcha.html'),
       },
+      output: {
+        // Libraries change far less often than the store's own code: in their own files a release does not make a returning
+        // visitor download them again, and they arrive in parallel with the app's code.
+        manualChunks(id: string) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
+          if (/node_modules\/(react-router|react-router-dom|@remix-run)\//.test(id)) return 'vendor-router';
+          if (id.includes('node_modules/@tanstack/')) return 'vendor-query';
+          if (id.includes('node_modules/@supabase/')) return 'vendor-supabase';
+          if (id.includes('node_modules/lucide-react/')) return 'vendor-icons';
+          return undefined;
+        },
+      },
     },
   },
 });

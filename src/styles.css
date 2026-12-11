@@ -84,6 +84,8 @@ button {
 
 /* The footer keeps its place but is not painted until the page's first data is in (StoreLayout): a footer that is on screen
    and then pushed down by the content arriving is the page's biggest layout shift. */
+.page-fallback { min-height: 70vh; }
+.page-load-error { display: grid; place-content: center; justify-items: center; gap: 1rem; text-align: center; padding: 2rem 1rem; }
 .app-shell--booting .site-footer {
   visibility: hidden;
 }
