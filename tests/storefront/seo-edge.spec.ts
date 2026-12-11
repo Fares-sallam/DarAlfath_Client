@@ -6,6 +6,7 @@ import pageHandler from '../../api/page';
 import sitemapHandler from '../../api/sitemap';
 import robotsHandler from '../../api/robots';
 import llmsHandler from '../../api/llms';
+import { heroImageSources, sizedHeroImage } from '../../src/lib/heroImage';
 import { bookDescriptionFor, bookSeo, bookTitleFor, bookInitialHtml, injectSeo, jsonLdText, physicalOfferFromVariants, previewImage, shorten, staticSeo } from '../../src/lib/seo';
 
 // The edge functions in /api, run here with a made-up database and index.html (no network, nothing real is read):
@@ -167,6 +168,118 @@ test('الرئيسية تحمّل أول بانر للهاتف والكمبيو�
     expect(html.match(/rel="preload" as="image"/g)).toHaveLength(4);
   } finally {
     world.restore();
+  }
+});
+
+// ── hero preload: the hard cases (what the page sends crawlers and browsers before any script runs) ─────────────────────────────
+const HERO = `${SUPABASE}/storage/v1/object/public/hero-images`;
+const heroSlide = (over: Record<string, unknown> = {}) => ({ image_url: `${HERO}/d.png`, image_url_mobile: null, image_url_dark: null, image_url_mobile_dark: null, sort_order: 0, ...over });
+const preloadTags = (html: string) => [...html.matchAll(/<link rel="preload" as="image"[^>]*>/g)].map((m) => m[0]);
+const hrefOf = (tag: string) => /href="([^"]*)"/.exec(tag)?.[1]?.replace(/&amp;/g, '&') ?? '';
+async function homeWith(rows: Rows) {
+  const world = mockWorld(rows);
+  try {
+    const response = await pageHandler(request('/api/page?kind=home'));
+    return { status: response.status, html: await response.text(), queries: world.queries };
+  } finally {
+    world.restore();
+  }
+}
+
+test('بانر الرئيسية: من غير أي بانر الصفحة 200 من غير preload والكتب لسه ظاهرة', async () => {
+  const { status, html } = await homeWith({ products_public_catalog: [BOOK], home_hero_slides: [] });
+  expect(status).toBe(200);
+  expect(preloadTags(html)).toHaveLength(0);
+  expect(html).toContain(BOOK.title);
+});
+
+test('بانر الرئيسية: لو طلب البانرات فشل الصفحة 200 والكتب ظاهرة من غير preload', async () => {
+  const { status, html } = await homeWith({ products_public_catalog: [BOOK], home_hero_slides: 'fail' });
+  expect(status).toBe(200);
+  expect(preloadTags(html)).toHaveLength(0);
+  expect(html).toContain(BOOK.title);
+});
+
+test('بانر الرئيسية: أول بانر بس بحسب الترتيب (الطلب مرتّب وبحد 1) ومفيش preload للتاني', async () => {
+  const { html, queries } = await homeWith({ products_public_catalog: [BOOK], home_hero_slides: [heroSlide(), heroSlide({ image_url: `${HERO}/second.png`, sort_order: 1 })] });
+  const query = queries.find((q) => q.includes('home_hero_slides')) ?? '';
+  expect(query).toContain('order=sort_order.asc');
+  expect(query).toContain('limit=1');
+  expect(html).not.toContain('second.png');
+  expect(preloadTags(html)).toHaveLength(4);
+});
+
+test('بانر الرئيسية: رابط فيه رموز استبدال أو محاولة حقن بيتهرّب والـHTML يفضل سليم', async () => {
+  const hostile = `https://cdn.example.com/a$&b$'c$1$\`d.png?x="><script>alert(1)</script>`;
+  const { html } = await homeWith({ products_public_catalog: [BOOK], home_hero_slides: [heroSlide({ image_url: hostile })] });
+  expect(html.match(/<\/head>/g)).toHaveLength(1); // "$&" in a replacement string would paste the matched "</head>" into the page
+  expect(html.match(/<head>/g)).toHaveLength(1);
+  expect(html).not.toContain('<script>alert(1)');
+  expect(html.indexOf('rel="preload" as="image"')).toBeLessThan(html.indexOf('</head>'));
+  expect(html.indexOf('</head>')).toBeLessThan(html.indexOf('<body'));
+});
+
+test('بانر الرئيسية: رابط مش https أو مش رابط أصلًا مبيتحمّلش مسبقًا ومبيكسرش الصفحة', async () => {
+  for (const bad of ['http://stub.supabase.co/storage/v1/object/public/hero-images/a.png', 'not a url', 'javascript:alert(1)', '//cdn.example.com/a.png', '']) {
+    const { status, html } = await homeWith({ products_public_catalog: [BOOK], home_hero_slides: [heroSlide({ image_url: bad, image_url_mobile: bad })] });
+    expect(status, bad).toBe(200);
+    expect(preloadTags(html), bad).toHaveLength(0);
+    expect(html, bad).toContain(BOOK.title);
+  }
+});
+
+test('بانر الرئيسية: من غير نسخة داكنة أو موبايل الداكن بنفس رابط الفاتح والموبايل بصورة الكمبيوتر', async () => {
+  const { html } = await homeWith({ products_public_catalog: [BOOK], home_hero_slides: [heroSlide()] });
+  const tags = preloadTags(html);
+  expect(tags).toHaveLength(4);
+  const by = (media: string) => hrefOf(tags.find((t) => t.includes(`media="${media}"`)) ?? '');
+  const desktop = by('(min-width: 641px) and (prefers-color-scheme: light)');
+  expect(desktop).toBe(sizedHeroImage(`${HERO}/d.png`, 1920, 823));
+  expect(by('(min-width: 641px) and (prefers-color-scheme: dark)')).toBe(desktop);
+  expect(by('(max-width: 640px) and (prefers-color-scheme: light)')).toBe(desktop);
+  expect(by('(max-width: 640px) and (prefers-color-scheme: dark)')).toBe(desktop);
+});
+
+test('بانر الرئيسية: الـpreload مطابق حرفيًا لما تحسبه الواجهة (heroImageSources) في الأربع حالات', async () => {
+  const slide = heroSlide({ image_url_mobile: `${HERO}/m.jpg`, image_url_dark: `${HERO}/dd.png`, image_url_mobile_dark: `${HERO}/md.jpg` });
+  const { html } = await homeWith({ products_public_catalog: [BOOK], home_hero_slides: [slide] });
+  const tags = preloadTags(html);
+  for (const dark of [false, true]) {
+    const sources = heroImageSources(slide as never, dark);
+    const scheme = dark ? 'dark' : 'light';
+    expect(hrefOf(tags.find((t) => t.includes(`(min-width: 641px) and (prefers-color-scheme: ${scheme})`)) ?? '')).toBe(sources.desktop);
+    expect(hrefOf(tags.find((t) => t.includes(`(max-width: 640px) and (prefers-color-scheme: ${scheme})`)) ?? '')).toBe(sources.mobile);
+  }
+  for (const tag of tags) expect(tag).toContain('fetchpriority="high"');
+});
+
+test('بانر الرئيسية: اسم ملف عربي أو باراميتر قديم بيتحافظ عليه، والرابط المحوّل أصلًا أو الخارجي مبيتحوّلش', () => {
+  const arabic = `${HERO}/%D8%A8%D8%A7%D9%86%D8%B1.png?t=123`;
+  const out = new URL(sizedHeroImage(arabic, 1920, 823));
+  expect(out.pathname).toBe('/storage/v1/render/image/public/hero-images/%D8%A8%D8%A7%D9%86%D8%B1.png');
+  expect(out.searchParams.get('t')).toBe('123');
+  expect(out.searchParams.get('width')).toBe('1920');
+  expect(out.searchParams.get('resize')).toBe('contain');
+  const once = sizedHeroImage(arabic, 1920, 823);
+  expect(sizedHeroImage(once, 1920, 823)).toBe(once); // already a render URL: left alone
+  for (const same of [
+    'https://cdn.example.com/storage/v1/object/public/hero-images/a.png',
+    'https://x.supabase.co.attacker.com/storage/v1/object/public/hero-images/a.png',
+    'https://attacker-supabase.co/storage/v1/object/public/hero-images/a.png',
+    'http://x.supabase.co/storage/v1/object/public/hero-images/a.png',
+    'https://x.supabase.co/storage/v1/object/sign/hero-images/a.png?token=1',
+  ]) expect(sizedHeroImage(same, 1920, 823)).toBe(same);
+});
+
+test('بانر الرئيسية: مفيش preload للبانر في الصفحات التانية', async () => {
+  for (const kind of ['books', 'categories', 'contact', 'policies', 'departments', 'links']) {
+    const world = mockWorld({ products_public_catalog: [BOOK], home_hero_slides: [heroSlide()] });
+    try {
+      const html = await (await pageHandler(request(`/api/page?kind=${kind}`))).text();
+      expect(preloadTags(html), kind).toHaveLength(0);
+    } finally {
+      world.restore();
+    }
   }
 });
 

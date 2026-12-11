@@ -280,7 +280,8 @@ export default async function handler(request: Request): Promise<Response> {
     if (!found) return plain(html);
 
     const pageHtml = injectSeo(html, found.seo, origin);
-    const withPreload = found.preloadHtml ? pageHtml.replace('</head>', `    ${found.preloadHtml}\n  </head>`) : pageHtml;
+    // a function, not a string: in a replacement string "$&" and "$'" are patterns, and an image URL may contain a "$"
+    const withPreload = found.preloadHtml ? pageHtml.replace('</head>', () => `    ${found.preloadHtml}\n  </head>`) : pageHtml;
     return new Response(found.book
       ? injectBookInitialHtml(withPreload, found.book, origin)
       : found.initialHtml ? injectInitialHtml(withPreload, found.initialHtml) : withPreload, {

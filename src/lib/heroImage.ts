@@ -25,8 +25,13 @@ interface HeroImageVariants {
   image_url_mobile_dark: string | null;
 }
 
-export function heroImageSources(slide: HeroImageVariants, dark: boolean) {
+/**
+ * The pictures for the current theme. `optimised: false` gives the uploaded originals: the page falls back to them if the
+ * size-optimised URL fails (the image service down, or over its limits), so the banner is never left empty.
+ */
+export function heroImageSources(slide: HeroImageVariants, dark: boolean, optimised = true) {
   const desktop = (dark && slide.image_url_dark) || slide.image_url;
   const mobile = (dark && (slide.image_url_mobile_dark || slide.image_url_dark)) || slide.image_url_mobile;
+  if (!optimised) return { desktop, mobile };
   return { desktop: desktopHeroImage(desktop), mobile: mobile ? mobileHeroImage(mobile) : null };
 }

@@ -30,6 +30,8 @@ export default function HeroShowcase() {
   const [index, setIndex] = useState(0);
   const [visible, setVisible] = useState(true);
   const [paused, setPaused] = useState(false);
+  // the size-optimised pictures come from the image service; if one fails, every banner falls back to the uploaded originals
+  const [optimised, setOptimised] = useState(true);
   const fadeTimer = useRef<ReturnType<typeof setTimeout>>();
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const suppressLinkClick = useRef(false);
@@ -92,7 +94,7 @@ export default function HeroShowcase() {
   // which stays CSS-driven since that one genuinely is viewport-based.
   // Both dark fields are optional: fall back to the light desktop image
   // when the admin hasn't uploaded a dark variant for this slide.
-  const { desktop: desktopSrc, mobile: mobileSrc } = heroImageSources(slide, isDark);
+  const { desktop: desktopSrc, mobile: mobileSrc } = heroImageSources(slide, isDark, optimised);
 
   // No `key` here on purpose: this must stay the same DOM node across
   // slide changes so the opacity transition below can animate smoothly
@@ -111,6 +113,7 @@ export default function HeroShowcase() {
         alt={slide.title ?? ''}
         loading="eager"
         fetchPriority="high"
+        onError={() => setOptimised(false)}
       />
     </picture>
   );

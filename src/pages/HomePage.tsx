@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import FeatureCard from '@/components/FeatureCard';
 import ProductCard from '@/components/ProductCard';
 import SectionHeader from '@/components/SectionHeader';
@@ -65,8 +65,17 @@ function Reveal({ children, className = '', 'data-testid': testId, blockKey }: {
   );
 }
 
+/** The most the page's sections are held back for while their data is on its way: one request that hangs must not keep the page blank. */
+const SECTIONS_HOLD_MS = 2500;
+
 export default function HomePage() {
   useSeo(staticSeo('home', siteOrigin()));
+  const [holdOver, setHoldOver] = useState(false);
+  const stillLoading = useRef(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { if (stillLoading.current) setHoldOver(true); }, SECTIONS_HOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
   const { data: bestSellers, isLoading: bestSellersLoading } = useBestSellers();
   const { data: siteContent, isLoading: siteContentLoading } = useSiteContent();
   const { data: featureRows, isLoading: featuresLoading, isError: featuresFailed } = useFeatureBoxes();
@@ -233,10 +242,13 @@ export default function HomePage() {
   const entry = (key: string, group: string, node: ReactNode, look: BlockLook): Entry => ({ key, group, node, divider: look.divider });
   // Keep the sections below the hero together on first load. Otherwise each query
   // inserts a row above the next one and shifts content already on screen.
-  const sectionsLoading = layout.isLoading || chosen.loading || tree.loading || digitalIdsLoading
+  const dataLoading = layout.isLoading || chosen.loading || tree.loading || digitalIdsLoading
     || bestSellersLoading || siteContentLoading || featuresLoading || categoriesLoading
     || newArrivalsLoading || discountedLoading || introVideosLoading || departmentCardsLoading
     || (!tree.hasTree && legacySeriesLoading);
+  stillLoading.current = dataLoading;
+  // ...but not for ever: after SECTIONS_HOLD_MS whatever has arrived is shown, and the rest joins in as it comes.
+  const sectionsLoading = dataLoading && !holdOver;
   const ordered: Entry[] = sectionsLoading
     ? []
     : layoutOn
