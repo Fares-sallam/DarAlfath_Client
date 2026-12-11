@@ -446,8 +446,8 @@ test('الكتب الإلكترونية: صفحتها وllms.txt والـsitemap
   try {
     const html = await (await pageHandler(request(`/api/page?kind=book&id=${ID}`))).text();
     expect(html).toContain('متوفر أيضًا كتابًا إلكترونيًا');
-    const product = jsonLd(html).find((d) => Array.isArray(d['@type'])) as { workExample?: { bookFormat: string }[] };
-    expect(product.workExample?.[0].bookFormat).toBe('https://schema.org/EBook');
+    const book = jsonLd(html).find((d) => d['@type'] === 'Book' || (Array.isArray(d['@type']) && d['@type'].includes('Book'))) as { workExample?: { bookFormat: string }[] };
+    expect(book.workExample?.[0].bookFormat).toBe('https://schema.org/EBook');
   } finally {
     world.restore();
   }
@@ -592,6 +592,7 @@ test('كتاب: مخزون خالص بيتقال في البيانات المن�
   world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: 'fail' });
   try {
     const out = jsonLd(await (await pageHandler(request(`/api/page?kind=book&id=${ID}`))).text())[0] as any;
+    expect(out['@type']).toBe('Book');
     expect(out.offers).toBeUndefined();
   } finally {
     world.restore();
@@ -622,8 +623,11 @@ test('بيانات البيع لا تخلط سعر الكتاب الإلكترو
   const digitalOnly = mockWorld({ products_public_catalog: [{ ...BOOK, min_price: 9, max_price: 9 }], product_variants_public: [variants[0]] });
   try {
     const html = await (await pageHandler(request(`/api/page?kind=book&id=${ID}`))).text();
-    expect((jsonLd(html)[0] as any).offers).toBeUndefined();
+    const book = jsonLd(html)[0] as any;
+    expect(book['@type']).toBe('Book');
+    expect(book.offers).toBeUndefined();
     expect(html).not.toContain('سعر النسخة الورقية:');
+    expect(html).not.toContain('شحن النسخة الورقية');
   } finally {
     digitalOnly.restore();
   }
@@ -940,6 +944,13 @@ test('وصف الكتاب: بدون علامات تنصيص ولا رموز ول
   expect(bookDescriptionFor({ title: 'كتاب تجريبي', description: null }).length).toBeGreaterThan(40);
   // A price is claimed only for a real Egyptian-pound print offer.
   expect(bookDescriptionFor({ title: 'س', description: null, physicalOffer: { price: 10, currency: 'USD', inStock: true } })).not.toContain('بسعر');
+  const unavailable = bookDescriptionFor({ title: 'س', description: null, physicalOffer: { price: 10, currency: 'EGP', inStock: false } });
+  expect(unavailable).toContain('غير متاحة حاليًا');
+  expect(unavailable).not.toContain('متوفر بسعر');
+  expect(unavailable).not.toContain('شحن لجميع المحافظات');
+  const unconfirmed = bookDescriptionFor({ title: 'س', description: null, physicalOffer: { price: 10, currency: 'EGP', inStock: null } });
+  expect(unconfirmed).toContain('سعر النسخة الورقية 10 جنيه');
+  expect(unconfirmed).not.toContain('متوفر بسعر');
 });
 
 test('الصفحة الأولى للكتاب: جملة تعريف، وروابط لكتب أخرى من نفس التصنيف من غير الكتاب نفسه', () => {
@@ -948,7 +959,7 @@ test('الصفحة الأولى للكتاب: جملة تعريف، وروابط
     'https://darolfath.com',
   );
   expect(html).toContain('كتاب الهدية الجزء الأول من الكتب التربوية، تأليف مؤلف، من إصدارات دار الفتح للنشر والتوزيع.');
-  expect(html).toContain('متوفر في نسخة ورقية ونسخة إلكترونية تُقرأ داخل تطبيق دار الفتح، مع شحن لجميع المحافظات.');
+  expect(html).toContain('متوفر في نسخة ورقية ونسخة إلكترونية تُقرأ داخل تطبيق دار الفتح، مع شحن النسخة الورقية لجميع المحافظات.');
   expect(html).toContain('<a href="https://darolfath.com/store/book/b2">الهدية الجزء الثاني</a>');
   expect(html).not.toContain('store/book/a1"');
   expect(bookInitialHtml({ id: 'c3', title: 'ب', related: [] }, 'https://darolfath.com')).not.toContain('كتب أخرى');
@@ -980,8 +991,20 @@ test('الصفحة الأولى للكتاب: اللغة والصيغ وأسئل
   expect(print).toContain('<p>الصيغ المتاحة: نسخة ورقية</p>');
   expect(print).not.toContain('كيف أقرأ النسخة الإلكترونية');
 
+  const soldOut = bookInitialHtml({ id: 's7', title: 'كتاب ورقي', physicalOffer: { price: 10, currency: 'EGP', inStock: false } }, 'https://darolfath.com');
+  expect(soldOut).toContain('النسخة الورقية غير متاحة حاليًا');
+  expect(soldOut).not.toContain('الصيغ المتاحة: نسخة ورقية');
+  expect(soldOut).not.toContain('يُشحن إلى جميع محافظات مصر');
+  expect(soldOut).not.toContain('الدفع عند الاستلام');
+
   // Nothing known about the formats: the formats line is left out rather than guessed.
-  expect(bookInitialHtml({ id: 'u6', title: 'ب' }, 'https://darolfath.com')).not.toContain('الصيغ المتاحة');
+  const unknown = bookInitialHtml({ id: 'u6', title: 'ب' }, 'https://darolfath.com');
+  expect(unknown).not.toContain('الصيغ المتاحة');
+  expect(unknown).toContain('راجع صفحة الكتاب لمعرفة النسخ والأسعار المتاحة');
+  expect(unknown).not.toContain('غير متاحة حاليًا');
+  const unknownStock = bookInitialHtml({ id: 'u8', title: 'ب', physicalOffer: { price: 10, currency: 'EGP', inStock: null } }, 'https://darolfath.com');
+  expect(unknownStock).not.toContain('الصيغ المتاحة: نسخة ورقية');
+  expect(unknownStock).not.toContain('متوفر في نسخة ورقية');
 });
 
 test('عنوان مش صفحة من الموقع: 404 وnoindex، وبيرجّع صفحة التطبيق عشان الزائر يشوف «الصفحة غير موجودة»', async () => {
@@ -1092,7 +1115,7 @@ test('الصفحة المبنية فيها tags الرئيسية أصلًا: ا�
   for (const tag of ['name="description"', 'name="robots"', 'rel="canonical"', 'property="og:title"', 'property="og:image"', 'property="og:url"', 'name="twitter:card"']) {
     expect(html.split(tag), tag).toHaveLength(2); // exactly one of each
   }
-  expect(jsonLd(html).map((d) => (Array.isArray(d['@type']) ? 'Product' : d['@type']))).toEqual(['Product', 'BreadcrumbList']); // the home page's two are gone
+  expect(jsonLd(html).map((d) => d['@type'])).toEqual(['Book', 'BreadcrumbList']); // the home page's two are gone
   expect(meta(html, 'property', 'og:url')).toBe(`https://darolfath.com/store/book/${ID}`);
 });
 

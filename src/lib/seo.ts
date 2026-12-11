@@ -391,8 +391,11 @@ export function bookDescriptionFor(book: Pick<SeoBook, 'title' | 'author' | 'des
   // What the owner wrote, minus a repeat of the title it may start with.
   const extra = (own.startsWith(title) ? own.slice(title.length) : own === title ? '' : own).replace(/^[\s\-–—:،.]+|[.\s]+$/g, '');
   const offer = book.physicalOffer;
-  const price = offer && offer.currency === 'EGP' && offer.price > 0 ? `متوفر بسعر ${Number(offer.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} جنيه. ` : '';
-  return cutAtClause(`${kind}${title}${place}${author ? `، تأليف ${author}` : ''}.${extra ? ` ${extra}.` : ''} ${price}شحن لجميع المحافظات من ${SITE_NAME}.`.replace(/\s+/g, ' '), 160);
+  const price = offer && offer.currency === 'EGP' && offer.price > 0
+    ? `${offer.inStock === true ? 'متوفر بسعر' : 'سعر النسخة الورقية'} ${Number(offer.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} جنيه${offer.inStock === false ? ' (غير متاحة حاليًا)' : ''}. `
+    : '';
+  const ending = offer?.inStock === true ? `شحن لجميع المحافظات من ${SITE_NAME}.` : `من إصدارات ${SITE_NAME}.`;
+  return cutAtClause(`${kind}${title}${place}${author ? `، تأليف ${author}` : ''}.${extra ? ` ${extra}.` : ''} ${price}${ending}`.replace(/\s+/g, ' '), 160);
 }
 
 /** A readable summary sentence for the first response, built only from facts the store holds. */
@@ -402,8 +405,9 @@ export function bookSummaryFor(book: Pick<SeoBook, 'title' | 'author' | 'categor
   const category = plainText(book.categoryName);
   const author = plainText(book.author);
   const parts = [`${kind}${title}${category ? ` من ${category}` : ''}${author ? `، تأليف ${author}` : ''}، من إصدارات ${SITE_NAME}.`];
-  const formats = [book.physicalOffer ? 'نسخة ورقية' : '', book.hasEbook ? 'نسخة إلكترونية تُقرأ داخل تطبيق دار الفتح' : ''].filter(Boolean);
-  if (formats.length) parts.push(`متوفر في ${formats.join(' و')}، مع شحن لجميع المحافظات.`);
+  const formats = [book.physicalOffer?.inStock === true ? 'نسخة ورقية' : '', book.hasEbook ? 'نسخة إلكترونية تُقرأ داخل تطبيق دار الفتح' : ''].filter(Boolean);
+  if (formats.length) parts.push(`متوفر في ${formats.join(' و')}${book.physicalOffer?.inStock === true ? '، مع شحن النسخة الورقية لجميع المحافظات' : ''}.`);
+  if (book.physicalOffer?.inStock === false) parts.push('النسخة الورقية غير متاحة حاليًا.');
   return parts.join(' ');
 }
 
@@ -456,7 +460,7 @@ export function bookSeo(book: SeoBook, origin: string): Seo {
 
   const product = {
     '@context': 'https://schema.org',
-    '@type': ['Product', 'Book'],
+    '@type': offers ? ['Product', 'Book'] : 'Book',
     name: title,
     image: [image],
     description,
@@ -496,20 +500,24 @@ export function bookSeo(book: SeoBook, origin: string): Seo {
  */
 export function bookFaqs(book: Pick<SeoBook, 'title' | 'hasEbook' | 'physicalOffer'>): { q: string; a: string }[] {
   const title = plainText(book.title);
-  const faqs: { q: string; a: string }[] = [
-    { q: `كيف أطلب ${title}؟`, a: 'أضف الكتاب إلى السلة من صفحته وأكمل الطلب بحسابك في متجر دار الفتح؛ يظهر إجمالي الطلب مع رسوم الشحن قبل التأكيد.' },
-  ];
-  if (book.physicalOffer) {
+  const hasOrderablePrint = book.physicalOffer?.inStock === true;
+  const canOrder = hasOrderablePrint || book.hasEbook === true;
+  const faqs: { q: string; a: string }[] = canOrder
+    ? [{ q: `كيف أطلب ${title}؟`, a: `أضف الكتاب إلى السلة من صفحته وأكمل الطلب بحسابك في متجر دار الفتح؛ يظهر إجمالي الطلب${hasOrderablePrint ? ' مع رسوم الشحن' : ''} قبل التأكيد.` }]
+    : book.physicalOffer?.inStock === false
+      ? [{ q: `هل ${title} متاح للطلب؟`, a: 'النسخة الورقية غير متاحة حاليًا؛ راجع صفحة الكتاب لمعرفة التوفر.' }]
+      : [{ q: `كيف أعرف توفر ${title}؟`, a: 'راجع صفحة الكتاب لمعرفة النسخ والأسعار المتاحة قبل الطلب.' }];
+  if (hasOrderablePrint) {
     faqs.push({ q: 'هل يُشحن الكتاب إلى جميع المحافظات؟', a: 'نعم، يُشحن إلى جميع محافظات مصر، وتُحسب رسوم الشحن حسب الوزن والمحافظة وتظهر قبل تأكيد الطلب.' });
   }
-  faqs.push({
+  if (canOrder) faqs.push({
     q: 'ما طرق الدفع؟',
-    a: `${book.physicalOffer ? 'الدفع عند الاستلام للنسخ الورقية داخل الدول المتاحة لهذه الخدمة، أو ' : ''}إلكترونيًا ببطاقة بنكية أو Apple Pay أو محفظة إلكترونية.`,
+    a: `${hasOrderablePrint ? 'الدفع عند الاستلام للنسخ الورقية داخل الدول المتاحة لهذه الخدمة، أو ' : ''}إلكترونيًا ببطاقة بنكية أو Apple Pay أو محفظة إلكترونية.`,
   });
   if (book.hasEbook) {
     faqs.push({ q: 'كيف أقرأ النسخة الإلكترونية؟', a: 'بعد الشراء تُقرأ النسخة الإلكترونية داخل تطبيق دار الفتح بحسابك.' });
   }
-  if (book.physicalOffer) {
+  if (hasOrderablePrint) {
     faqs.push({ q: 'هل يمكن إرجاع الكتاب؟', a: `يمكن إرجاع النسخة الورقية خلال ${RETURN_WINDOW_DAYS} يومًا من الاستلام وفق سياسة المتجر.` });
   }
   return faqs;
@@ -525,7 +533,7 @@ export function bookInitialHtml(book: SeoBook, origin: string): string {
   const category = book.categoryName?.trim();
   const cover = previewImage(book.coverUrl, origin);
   const safeCover = cover.startsWith('https://') ? cover : absoluteUrl(origin, LOGO_PATH);
-  const formats = [book.physicalOffer ? 'نسخة ورقية' : '', book.hasEbook ? 'نسخة إلكترونية' : ''].filter(Boolean).join('، ');
+  const formats = [book.physicalOffer?.inStock === true ? 'نسخة ورقية' : '', book.hasEbook ? 'نسخة إلكترونية' : ''].filter(Boolean).join('، ');
   const categoryLink = category && book.categorySlug
     ? `<a href="${escapeHtml(absoluteUrl(origin, `/store/books?category=${encodeURIComponent(book.categorySlug)}`))}">${escapeHtml(category)}</a>`
     : category ? `<span>${escapeHtml(category)}</span>` : '';
