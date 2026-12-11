@@ -204,11 +204,11 @@ test('ملف العميل: واتساب وطباعة الفاتورة شغالي
   expect(text).toContain('ORD-GUEST');
 });
 
-test('تفاصيل الطلب: النافذة بتفتح من غير شاشة بيضاء والتفاصيل لسه بتتحمّل، وبعد التحميل الطباعة والواتساب شغالين', async ({ page }) => {
+test('تفاصيل الطلب: الصفحة بتفتح من غير شاشة بيضاء والتفاصيل لسه بتتحمّل، وبعد التحميل الطباعة والواتساب شغالين', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await setUp(page);
-  // the details come late: the window is drawn first with nothing loaded (registered after setUp, so it answers first)
+  // the details come late: the page is drawn first with nothing loaded (registered after setUp, so it answers first)
   await page.route('**/rest/v1/orders**', async (route) => {
     const url = decodeURIComponent(route.request().url());
     if (/[?&]id=eq\.[^&]+/.test(url) && url.includes('order_items')) {
@@ -220,21 +220,21 @@ test('تفاصيل الطلب: النافذة بتفتح من غير شاشة ب
   await page.goto('/orders');
   await page.getByTitle('عرض التفاصيل').first().click({ timeout: 20_000 });
 
-  const modal = page.locator('.fixed.inset-0').last();
-  await expect(modal.getByText('تفاصيل الطلب')).toBeVisible();
-  await expect(modal.getByText('جارٍ تحميل التفاصيل')).toBeVisible();
-  await expect(modal.getByTestId('order-print')).toBeDisabled();
+  const view = page.getByTestId('order-details-page');
+  await expect(view.getByText('تفاصيل الطلب')).toBeVisible();
+  await expect(view.getByText('جارٍ تحميل التفاصيل')).toBeVisible();
+  await expect(view.getByTestId('order-print')).toBeDisabled();
   expect(errors).toEqual([]);
 
-  await expect(modal.getByText('قواعد النحو')).toBeVisible({ timeout: 10_000 });
-  await expect(modal.getByTestId('order-print')).toBeEnabled();
-  await expect(modal.getByTestId('whatsapp-link').last()).toHaveAttribute('href', /^https:\/\/wa\.me\/201012345678\?text=/);
-  const text = await invoiceText(page, () => modal.getByTestId('order-print').click());
+  await expect(view.getByTestId('order-items-card').getByText('قواعد النحو')).toBeVisible({ timeout: 10_000 });
+  await expect(view.getByTestId('order-print')).toBeEnabled();
+  await expect(view.getByTestId('whatsapp-link').last()).toHaveAttribute('href', /^https:\/\/wa\.me\/201012345678\?text=/);
+  const text = await invoiceText(page, () => view.getByTestId('order-print').click());
   expect(text).toContain('ORD-GUEST');
   expect(errors).toEqual([]);
 });
 
-/** The order window of ORD-GUEST, with the invoice number it already has (if any); every save of the order is recorded, or refused as a repeated number. */
+/** The order page of ORD-GUEST, with the invoice number it already has (if any); every save of the order is recorded, or refused as a repeated number. */
 async function openOrderWindow(page: Page, opts: { saved?: string | null; repeated?: boolean } = {}) {
   const patches: Record<string, unknown>[] = [];
   await setUp(page);
@@ -251,12 +251,12 @@ async function openOrderWindow(page: Page, opts: { saved?: string | null; repeat
   });
   await page.goto('/orders');
   await page.getByTitle('عرض التفاصيل').first().click({ timeout: 20_000 });
-  const modal = page.locator('.fixed.inset-0').last();
+  const modal = page.getByTestId('order-details-page');
   await expect(modal.getByTestId('order-invoice-number')).toBeVisible({ timeout: 10_000 });
   return { modal, patches };
 }
 
-test('رقم الفاتورة: خانة لوحدها في نافذة الطلب، والرقم اللي بتكتبه بيتثبّت ويطلع في الفاتورة وجنبه رقم الطلب في خانة منفصلة', async ({ page }) => {
+test('رقم الفاتورة: خانة لوحدها في صفحة الطلب، والرقم اللي بتكتبه بيتثبّت ويطلع في الفاتورة وجنبه رقم الطلب في خانة منفصلة', async ({ page }) => {
   const { modal, patches } = await openOrderWindow(page, { saved: 'INV-OLD' });
   const input = modal.getByTestId('order-invoice-number');
   await expect(input).toHaveValue('INV-OLD');
@@ -304,29 +304,30 @@ test('صفحة الطلبات: الضغط في أي مكان على شريط ا�
   await page.goto('/orders');
   const rows = page.getByTestId('order-row');
   await expect(rows.first()).toBeVisible({ timeout: 20_000 });
-  const detailsWindow = () => page.locator('.fixed.inset-0').last().getByText('تفاصيل الطلب', { exact: true });
+  const detailsPage = () => page.getByTestId('order-details-page');
+  const closeDetails = () => page.getByTestId('order-back').click();
 
   // a click on a plain cell (the date, nothing clickable in it)
   await rows.first().locator('td').nth(-2).click();
-  await expect(detailsWindow()).toBeVisible();
-  await page.locator('.fixed.inset-0').last().locator('button').first().click();
-  await expect(detailsWindow()).toHaveCount(0);
+  await expect(detailsPage()).toBeVisible();
+  await closeDetails();
+  await expect(detailsPage()).toHaveCount(0);
 
   // on the order number, and from the keyboard
   await rows.first().locator('td').first().click();
-  await expect(detailsWindow()).toBeVisible();
-  await page.locator('.fixed.inset-0').last().locator('button').first().click();
-  await expect(detailsWindow()).toHaveCount(0);
+  await expect(detailsPage()).toBeVisible();
+  await closeDetails();
+  await expect(detailsPage()).toHaveCount(0);
   await rows.first().focus();
   await page.keyboard.press('Enter');
-  await expect(detailsWindow()).toBeVisible();
-  await page.locator('.fixed.inset-0').last().locator('button').first().click();
-  await expect(detailsWindow()).toHaveCount(0);
+  await expect(detailsPage()).toBeVisible();
+  await closeDetails();
+  await expect(detailsPage()).toHaveCount(0);
 
   // the print button in the row prints; it does not also open the details
   const text = await invoiceText(page, () => rows.first().getByTestId('order-row-print').click());
   expect(text).toContain('فاتورة');
-  await expect(detailsWindow()).toHaveCount(0);
+  await expect(detailsPage()).toHaveCount(0);
 
   // dragging over the order number to select it (to copy it) does not open the details
   const number = await rows.first().locator('td').first().locator('span').boundingBox();
@@ -335,7 +336,7 @@ test('صفحة الطلبات: الضغط في أي مكان على شريط ا�
   await page.mouse.move(number!.x + number!.width - 1, number!.y + number!.height / 2, { steps: 6 });
   await page.mouse.up();
   expect(await page.evaluate(() => window.getSelection()?.toString().length ?? 0)).toBeGreaterThan(0);
-  await expect(detailsWindow()).toHaveCount(0);
+  await expect(detailsPage()).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

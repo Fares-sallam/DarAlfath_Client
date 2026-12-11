@@ -57,35 +57,30 @@ test('الطلب اللي العميل عدّله عليه «عدّله العم
   await expect(row(page, 'ORD-PL').getByTestId('edited-chip')).toHaveCount(0);
 });
 
-test('جوه نافذة الطلب: سطر بيقول إن العميل عدّله، ومفيش سطر للطلب العادي', async ({ page }) => {
+test('جوه صفحة الطلب: سطر بيقول إن العميل عدّله، ومفيش سطر للطلب العادي', async ({ page }) => {
   await setUp(page);
   await page.goto('/orders');
   await row(page, 'ORD-ED').click();
   await expect(page.getByTestId('order-edited-note')).toContainText('العميل عدّل الطلب بنفسه');
   await expect(page.getByTestId('order-edited-note')).toContainText('راجع الكتب والعنوان');
-  await page.getByRole('button', { name: 'حفظ التغييرات' }).waitFor();
-  await page.keyboard.press('Escape');
   await page.goto('/orders');
   await row(page, 'ORD-PL').click();
-  await expect(page.getByText('تفاصيل الطلب')).toBeVisible();
+  await expect(page.getByTestId('order-details-page')).toBeVisible();
+  await expect(page.getByTestId('order-items-card')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('order-edited-note')).toHaveCount(0);
 });
 
-test('حفظ النافذة من غير ما تلمس الملاحظات: الملاحظات مش بتتبعت (العميل ممكن يكون غيّرها)، ولو غيّرتها بتتبعت', async ({ page }) => {
+test('حفظ الحالة من غير ما تلمس الملاحظات: الملاحظات مش بتتبعت (العميل ممكن يكون غيّرها)، ولو غيّرتها بتتبعت', async ({ page }) => {
   const { patches } = await setUp(page);
   await page.goto('/orders');
   await row(page, 'ORD-PL').click();
-  const modal = page.locator('.fixed.inset-0').last();
-  await modal.getByRole('button', { name: 'تم التأكيد' }).click();
-  await modal.getByRole('button', { name: 'حفظ التغييرات' }).click();
+  await page.getByTestId('order-next-step').click();
   await expect.poll(() => patches.length).toBe(1);
   expect(patches[0]!.body).toMatchObject({ status: 'تم التأكيد' });
   expect('notes' in patches[0]!.body).toBe(false);
 
-  await row(page, 'ORD-PL').click();
-  const again = page.locator('.fixed.inset-0').last();
-  await again.getByPlaceholder('ملاحظات إضافية على الطلب...').fill('ملاحظة من الإدارة');
-  await again.getByRole('button', { name: 'حفظ التغييرات' }).click();
+  await page.getByPlaceholder('ملاحظات إضافية على الطلب...').fill('ملاحظة من الإدارة');
+  await page.getByRole('button', { name: 'حفظ التغييرات' }).click();
   await expect.poll(() => patches.length).toBe(2);
   expect(patches[1]!.body).toMatchObject({ notes: 'ملاحظة من الإدارة' });
 });

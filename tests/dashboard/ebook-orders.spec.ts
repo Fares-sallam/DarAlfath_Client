@@ -66,6 +66,9 @@ async function setUp(page: Page) {
         const found = ALL.find((r) => r.id === id && scope(r));
         return found ? json(route, found) : json(route, { code: 'PGRST116', message: 'no rows' }, 406);
       }
+      // one order by id (the order page): the client reads it as a list of at most one row
+      const byId = url.searchParams.get('id');
+      if (byId) return json(route, ALL.filter((r) => r.id === byId.replace('eq.', '') && scope(r)));
       if (select.includes('order_items!inner')) {
         return json(route, ALL.filter((r) => r.order_items.some((i) => i.is_digital)).map((r) => ({ ...r, order_items: r.order_items.filter((i) => i.is_digital) })));
       }
@@ -127,8 +130,10 @@ test('تفاصيل طلب App Store بتتفتح من غير ما الصفحة �
   await page.goto('/orders');
 
   await page.locator('[data-testid="order-row"]', { hasText: 'ORD-EBOOK-APP' }).click();
-  await expect(page.getByTestId('order-print')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText('كتاب إلكتروني تطبيق').first()).toBeVisible();
+  await expect(page.getByTestId('order-details-page')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('كتاب إلكتروني تطبيق').first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('order-print')).toBeEnabled();
+  await expect(page.getByTestId('order-missing')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

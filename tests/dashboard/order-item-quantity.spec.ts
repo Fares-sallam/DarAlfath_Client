@@ -44,8 +44,8 @@ async function openOrder(page: Page) {
   });
   await page.goto('/orders');
   await page.getByTitle('عرض التفاصيل').first().click({ timeout: 20_000 });
-  const modal = page.locator('.fixed.inset-0').last();
-  await expect(modal.getByText('كتاب بخمسين نسخة')).toBeVisible({ timeout: 10_000 });
+  const modal = page.getByTestId('order-details-page');
+  await expect(modal.getByText('كتاب بخمسين نسخة').first()).toBeVisible({ timeout: 10_000 });
   return modal;
 }
 
@@ -58,7 +58,7 @@ test('كمية كل صنف ظاهرة تحت السعر بنفس حجم خطه،
   await expect(qty.nth(1)).toHaveAttribute('data-quantity', '1');
   await expect(qty.nth(0)).toHaveAccessibleName('الكمية 50');
 
-  const row = modal.locator('div.bg-gray-50.rounded-xl').filter({ hasText: 'كتاب بخمسين نسخة' }).first();
+  const row = modal.getByTestId('order-item').filter({ hasText: 'كتاب بخمسين نسخة' }).first();
   const price = row.locator('span.font-bold.text-gray-800').first();
   await expect(price).toContainText('1,750');
   // the number is the same size as the price, and sits under it (not beside the small line)
@@ -70,10 +70,10 @@ test('كمية كل صنف ظاهرة تحت السعر بنفس حجم خطه،
   expect(sizes.qty).toBe(sizes.price);
   expect(sizes.qtyTop).toBeGreaterThanOrEqual(sizes.priceBottom - 1);
 
-  // the details below are untouched: the small quantity × price line, the variant, the weight
+  // the details below are untouched: the small quantity × price line and the variant; the weight has its own card now
   await expect(row).toContainText('الكمية: 50 × 35');
   await expect(row).toContainText('مقاس 24*17');
-  await expect(row).toContainText('0.3 كجم × 50');
+  await expect(modal.getByTestId('weight-line').filter({ hasText: 'كتاب بخمسين نسخة' })).toContainText('٠٫٣ كجم × 50');
 });
 
 test('أكتر من واحد بيتلوّن أصفر (يلفت النظر وقت التجهيز)، والواحد رمادي هادي', async ({ page }) => {
