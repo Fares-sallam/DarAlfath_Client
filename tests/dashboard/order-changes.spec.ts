@@ -75,7 +75,7 @@ test('الموافقات بتفتح على المنتظر ردّك، والتب�
   await expect(page.getByTestId('change-tab-pending')).toContainText('(2)');
   await expect(page.getByTestId('change-tab-answered')).toContainText('(2)');   // approved and still running + used
   await expect(page.getByTestId('change-tab-closed')).toContainText('(3)');     // rejected, ran out of time, closed
-  await expect(page.getByTestId('pending-changes-badge')).toHaveText('2');
+  await expect(page.getByTestId('orders-badge')).toHaveText('2');
   // the customer's words, the order and where it goes
   await expect(card(page, 'ORD-P1').getByTestId('change-message')).toContainText('عايز أغير العنوان لأني هسافر');
   await expect(card(page, 'ORD-P1')).toContainText('كتاب التجربة × 2');
@@ -183,7 +183,7 @@ test('لو مفيش طلبات: الصفحة بتقول كده، ومفيش عد
   await setUp(page, { rows: [] });
   await openApprovals(page);
   await expect(page.getByTestId('change-empty')).toHaveText('مفيش طلبات تعديل مستنية ردّك.');
-  await expect(page.getByTestId('pending-changes-badge')).toHaveCount(0);
+  await expect(page.getByTestId('orders-badge')).toHaveCount(0);
 });
 
 test('لو الرد اترفض من السيرفر (الطلب خرج للشحن): بيقول ليه بالعربي', async ({ page }) => {
@@ -203,7 +203,7 @@ test('الشريط الجانبي: مفيش بند «موافقات التغيي
   await expect(page.locator('a[href="/order-changes"]')).toHaveCount(0);
   await expect(page.getByTestId('nav-lock-order-changes')).toHaveCount(0);
   const ordersLink = page.locator('nav a.nav-item', { hasText: 'إدارة الطلبات' });
-  await expect(ordersLink.getByTestId('pending-changes-badge')).toHaveText('2');
+  await expect(ordersLink.getByTestId('orders-badge')).toHaveText('2');
   await expect(page.getByTestId('nav-lock-orders')).toHaveAttribute('data-locked', 'false');
   await expect(page.getByTestId('books-tabs')).toHaveCount(0);
 });
