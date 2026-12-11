@@ -149,6 +149,27 @@ test('GEO: الزائر بدون JavaScript يرى روابط الكتب وال�
   }
 });
 
+test('الرئيسية تحمّل أول بانر للهاتف والكمبيوتر مسبقًا بنفس أبعاد الواجهة', async () => {
+  const desktop = `${SUPABASE}/storage/v1/object/public/hero-images/desktop.png`;
+  const mobile = `${SUPABASE}/storage/v1/object/public/hero-images/mobile.jpg`;
+  const dark = `${SUPABASE}/storage/v1/object/public/hero-images/dark.png`;
+  const mobileDark = `${SUPABASE}/storage/v1/object/public/hero-images/mobile-dark.jpg`;
+  const world = mockWorld({
+    products_public_catalog: [BOOK],
+    home_hero_slides: [{ image_url: desktop, image_url_mobile: mobile, image_url_dark: dark, image_url_mobile_dark: mobileDark, sort_order: 0 }],
+  });
+  try {
+    const html = await (await pageHandler(request('/api/page?kind=home'))).text();
+    expect(html).toContain(`href="${SUPABASE}/storage/v1/render/image/public/hero-images/desktop.png?width=1920&amp;height=823&amp;resize=contain&amp;quality=80" media="(min-width: 641px) and (prefers-color-scheme: light)"`);
+    expect(html).toContain(`href="${SUPABASE}/storage/v1/render/image/public/hero-images/mobile.jpg?width=1200&amp;height=1200&amp;resize=contain&amp;quality=80" media="(max-width: 640px) and (prefers-color-scheme: light)"`);
+    expect(html).toContain(`href="${SUPABASE}/storage/v1/render/image/public/hero-images/dark.png?width=1920&amp;height=823&amp;resize=contain&amp;quality=80" media="(min-width: 641px) and (prefers-color-scheme: dark)"`);
+    expect(html).toContain(`href="${SUPABASE}/storage/v1/render/image/public/hero-images/mobile-dark.jpg?width=1200&amp;height=1200&amp;resize=contain&amp;quality=80" media="(max-width: 640px) and (prefers-color-scheme: dark)"`);
+    expect(html.match(/rel="preload" as="image"/g)).toHaveLength(4);
+  } finally {
+    world.restore();
+  }
+});
+
 test('GEO: أسماء الكتالوج المعطوبة لا تحقن HTML أو روابط غير صالحة', async () => {
   const world = mockWorld({
     products_public_catalog: [

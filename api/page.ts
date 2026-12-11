@@ -5,7 +5,8 @@
  *
  * Anything that goes wrong falls back to the plain app HTML, so a page never breaks because of this.
  */
-import { booksListSeo, bookSeo, catalogInitialHtml, itemListLd, injectBookInitialHtml, injectInitialHtml, injectSeo, linksInitialHtml, linksPageSeo, nodePagePath, physicalOfferFromVariants, staticSeo, titleFor, type CatalogPreviewBook, type CatalogPreviewCategory, type LinksPageSeoSource, type Seo, type SeoBook } from '../src/lib/seo';
+import { booksListSeo, bookSeo, catalogInitialHtml, escapeHtml, itemListLd, injectBookInitialHtml, injectInitialHtml, injectSeo, linksInitialHtml, linksPageSeo, nodePagePath, physicalOfferFromVariants, staticSeo, titleFor, type CatalogPreviewBook, type CatalogPreviewCategory, type LinksPageSeoSource, type Seo, type SeoBook } from '../src/lib/seo';
+import { heroImageSources } from '../src/lib/heroImage';
 import { APP_SHELL, LEGACY_APP_SHELL, UUID, rest, safeFilterValue, siteOrigin } from './_shared';
 
 export const config = { runtime: 'edge' };
@@ -127,7 +128,7 @@ async function categoryPreview(): Promise<CatalogPreviewCategory[]> {
   return [...categories].map(([slug, name]) => ({ slug, name })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 }
 
-async function seoFor(kind: string, params: URLSearchParams, origin: string): Promise<{ seo: Seo; status: number; book?: SeoBook; initialHtml?: string } | null> {
+async function seoFor(kind: string, params: URLSearchParams, origin: string): Promise<{ seo: Seo; status: number; book?: SeoBook; initialHtml?: string; preloadHtml?: string } | null> {
   if (kind === 'book') {
     const id = params.get('id') ?? '';
     if (!UUID.test(id)) return { seo: notFound(origin), status: 404 };
@@ -202,8 +203,34 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
   }
 
   if (kind === 'home') {
-    const books = await catalogPreview();
-    return { seo: staticSeo('home', origin), status: 200, initialHtml: catalogInitialHtml('home', origin, { books }) };
+    const [books, slides] = await Promise.all([
+      catalogPreview(),
+      rest<{ image_url: string; image_url_mobile: string | null; image_url_dark: string | null; image_url_mobile_dark: string | null }>(
+        'home_hero_slides?select=image_url,image_url_mobile,image_url_dark,image_url_mobile_dark&order=sort_order.asc&limit=1', 1500,
+      ),
+    ]);
+    const first = slides?.[0];
+    const preload = (src: string, media: string) => {
+      try {
+        if (new URL(src).protocol !== 'https:') return '';
+        return `<link rel="preload" as="image" href="${escapeHtml(src)}" media="${media}" fetchpriority="high" />`;
+      } catch {
+        return '';
+      }
+    };
+    const preloads = first?.image_url ? [false, true].flatMap((dark) => {
+      const sources = heroImageSources(first, dark);
+      const scheme = dark ? 'dark' : 'light';
+      return [
+        preload(sources.desktop, `(min-width: 641px) and (prefers-color-scheme: ${scheme})`),
+        preload(sources.mobile ?? sources.desktop, `(max-width: 640px) and (prefers-color-scheme: ${scheme})`),
+      ];
+    }) : [];
+    return {
+      seo: staticSeo('home', origin), status: 200,
+      initialHtml: catalogInitialHtml('home', origin, { books }),
+      preloadHtml: preloads.filter(Boolean).join('\n    '),
+    };
   }
 
   if (kind === 'categories') {
@@ -253,9 +280,10 @@ export default async function handler(request: Request): Promise<Response> {
     if (!found) return plain(html);
 
     const pageHtml = injectSeo(html, found.seo, origin);
+    const withPreload = found.preloadHtml ? pageHtml.replace('</head>', `    ${found.preloadHtml}\n  </head>`) : pageHtml;
     return new Response(found.book
-      ? injectBookInitialHtml(pageHtml, found.book, origin)
-      : found.initialHtml ? injectInitialHtml(pageHtml, found.initialHtml) : pageHtml, {
+      ? injectBookInitialHtml(withPreload, found.book, origin)
+      : found.initialHtml ? injectInitialHtml(withPreload, found.initialHtml) : withPreload, {
       status: found.status,
       headers: {
         'content-type': 'text/html; charset=utf-8',

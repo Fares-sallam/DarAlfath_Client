@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useHomeHeroSlides } from '@/hooks/useStorefront';
 import { useTheme } from '@/contexts/ThemeContext';
+import { heroImageSources } from '@/lib/heroImage';
 
 const AUTO_ADVANCE_MS = 5000;
 const FADE_MS = 420;
@@ -14,18 +15,17 @@ const FADE_MS = 420;
  * as one element inside it is gone; the banner itself is now the hero,
  * rendered directly by HomePage inside a plain .container.
  *
- * Each slide is its own natural width, no card/shadow wrapper around it —
- * the banner graphics the admin uploads already carry their own framing.
+ * Each slide fills a reserved desktop or mobile ratio, with no card around it.
+ * The whole uploaded graphic stays visible even if its ratio differs.
  * With more than one slide, it auto-advances every 5s with a cross-fade
  * (paused on hover), plus arrows and dots for manual control.
  *
- * Slides come from home_hero_slides (see useHomeHeroSlides), fully
- * independent of the products table so the dashboard can curate this
- * before the catalog itself is ready. Zero slides is a real, expected
- * state pre-launch — the stage just doesn't render, no placeholder box.
+ * Slides come from home_hero_slides (see useHomeHeroSlides), independently
+ * of the catalog. While loading, the empty stage reserves the banner's size;
+ * with no saved slides, it disappears after the query settles.
  */
 export default function HeroShowcase() {
-  const { data: slides = [] } = useHomeHeroSlides();
+  const { data: slides = [], isLoading } = useHomeHeroSlides();
   const { isDark } = useTheme();
   const [index, setIndex] = useState(0);
   const [visible, setVisible] = useState(true);
@@ -66,8 +66,7 @@ export default function HeroShowcase() {
     goTo((index + (dx > 0 ? -1 : 1) + count) % count);
   };
 
-  // Resets on every index change (manual or automatic) so a slide the
-  // visitor just navigated to always gets its own full 10s on screen.
+  // Reset after a manual or automatic change so each slide gets its full interval.
   useEffect(() => {
     if (count < 2 || paused) return;
     const id = setTimeout(() => goTo((index + 1) % count), AUTO_ADVANCE_MS);
@@ -75,7 +74,15 @@ export default function HeroShowcase() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count, paused, index]);
 
-  if (count === 0) return null;
+  if (count === 0) {
+    return isLoading ? (
+      <div className="home-hero-panel" aria-hidden="true">
+        <div className="home-hero-panel__stage">
+          <div className="home-hero-panel__viewport" />
+        </div>
+      </div>
+    ) : null;
+  }
 
   const slide = slides[index];
 
@@ -85,11 +92,7 @@ export default function HeroShowcase() {
   // which stays CSS-driven since that one genuinely is viewport-based.
   // Both dark fields are optional: fall back to the light desktop image
   // when the admin hasn't uploaded a dark variant for this slide.
-  const desktopSrc = (isDark && slide.image_url_dark) || slide.image_url;
-  const mobileSrc =
-    (isDark && (slide.image_url_mobile_dark || slide.image_url_dark)) ||
-    slide.image_url_mobile ||
-    null;
+  const { desktop: desktopSrc, mobile: mobileSrc } = heroImageSources(slide, isDark);
 
   // No `key` here on purpose: this must stay the same DOM node across
   // slide changes so the opacity transition below can animate smoothly
@@ -107,6 +110,7 @@ export default function HeroShowcase() {
         src={desktopSrc}
         alt={slide.title ?? ''}
         loading="eager"
+        fetchPriority="high"
       />
     </picture>
   );
