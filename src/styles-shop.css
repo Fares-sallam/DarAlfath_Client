@@ -479,6 +479,7 @@ html.dark .book-card__edition:focus-visible { border-color: #2aa3ab; background:
   background: linear-gradient(90deg, var(--blue-900), var(--blue-800));
   color: oklch(0.98 0.01 260);
 }
+.announcement-bar--loading { height: 38px; }
 .announcement-bar__inner {
   display: flex;
   align-items: center;

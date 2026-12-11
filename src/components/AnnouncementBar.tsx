@@ -32,7 +32,7 @@ function MessageLink({ item }: { item: AnnouncementItem }) {
  * current one. With no live message the strip isn't there at all.
  */
 export default function AnnouncementBar() {
-  const { data: items = [] } = useAnnouncements();
+  const { data: items = [], isLoading } = useAnnouncements();
   const [index, setIndex] = useState(0);
   const [held, setHeld] = useState(false);
   const count = items.length;
@@ -47,7 +47,7 @@ export default function AnnouncementBar() {
     return () => window.clearTimeout(timer);
   }, [count, held, index]);
 
-  if (count === 0) return null;
+  if (count === 0) return isLoading ? <div className="announcement-bar announcement-bar--loading" aria-hidden="true" /> : null;
   const item = items[Math.min(index, count - 1)];
 
   return (

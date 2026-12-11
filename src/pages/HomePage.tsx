@@ -23,10 +23,11 @@ import {
   useHomeCategorySections,
   useIntroVideos,
   useNewArrivals,
+  useSeries,
   useSiteContent,
 } from '@/hooks/useStorefront';
 import { featureIcon } from '@/lib/featureIcons';
-import { useHomeLayoutRows, useHomeShelfSections, useWebTree } from '@/hooks/useCatalogTree';
+import { useDepartmentCards, useHomeLayoutRows, useHomeShelfSections, useWebTree } from '@/hooks/useCatalogTree';
 import { useCountry } from '@/contexts/CountryContext';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNow } from '@/hooks/useNow';
@@ -66,11 +67,11 @@ function Reveal({ children, className = '', 'data-testid': testId, blockKey }: {
 
 export default function HomePage() {
   useSeo(staticSeo('home', siteOrigin()));
-  const { data: bestSellers } = useBestSellers();
-  const { data: siteContent } = useSiteContent();
-  const { data: featureRows, isError: featuresFailed } = useFeatureBoxes();
+  const { data: bestSellers, isLoading: bestSellersLoading } = useBestSellers();
+  const { data: siteContent, isLoading: siteContentLoading } = useSiteContent();
+  const { data: featureRows, isLoading: featuresLoading, isError: featuresFailed } = useFeatureBoxes();
   const features = featuresFailed ? FALLBACK_FEATURES : featureRows ?? [];
-  const { data: categorySections = [] } = useHomeCategorySections();
+  const { data: categorySections = [], isLoading: categoriesLoading } = useHomeCategorySections();
   const chosen = useHomeShelfSections();
   // The page's blocks in the order, titles and counts the dashboard's «الصفحة الرئيسية» sets. Until that has been read, or when it
   // can't be, the older order from «مظهر المتجر» is followed, with the standard texts and counts.
@@ -92,7 +93,9 @@ export default function HomePage() {
   );
   // The blocks the owner added (hand-picked books, a rule shelf, a promo strip), ready to draw.
   const tree = useWebTree();
-  const { ids: digitalIds } = useDigitalProductIds();
+  const { isLoading: departmentCardsLoading } = useDepartmentCards();
+  const { isLoading: legacySeriesLoading } = useSeries({ enabled: !tree.loading && !tree.hasTree });
+  const { ids: digitalIds, isLoading: digitalIdsLoading } = useDigitalProductIds();
   const customViews = useMemo(
     () => buildCustomBlocks(blocks, tree.nodes, tree.links, tree.products, digitalIds),
     [blocks, tree.nodes, tree.links, tree.products, digitalIds],
@@ -105,9 +108,9 @@ export default function HomePage() {
     return withBooks(offerGroups, byProduct);
   }, [offerGroups, tree.products]);
   const textOf = (key: HomeSectionKey) => blockText(layoutOn ? blocks.find((b) => b.std === key) : undefined, key);
-  const { data: newArrivals = [] } = useNewArrivals(textOf('new-arrivals').limit ?? 12);
-  const { data: discounted = [] } = useDiscountedProducts();
-  const { data: introVideoRows = [] } = useIntroVideos();
+  const { data: newArrivals = [], isLoading: newArrivalsLoading } = useNewArrivals(textOf('new-arrivals').limit ?? 12);
+  const { data: discounted = [], isLoading: discountedLoading } = useDiscountedProducts();
+  const { data: introVideoRows = [], isLoading: introVideosLoading } = useIntroVideos();
 
   const introVideos = introVideoRows.map((v) => ({
     id: v.id,
@@ -228,7 +231,13 @@ export default function HomePage() {
   const shelfByKey = new Map((chosen.shelves ?? []).map((view) => [view.key, view]));
   type Entry = { key: string; group: string; node: ReactNode; divider: 'auto' | 'none' };
   const entry = (key: string, group: string, node: ReactNode, look: BlockLook): Entry => ({ key, group, node, divider: look.divider });
-  const ordered: Entry[] = layout.isLoading
+  // Keep the sections below the hero together on first load. Otherwise each query
+  // inserts a row above the next one and shifts content already on screen.
+  const sectionsLoading = layout.isLoading || chosen.loading || tree.loading || digitalIdsLoading
+    || bestSellersLoading || siteContentLoading || featuresLoading || categoriesLoading
+    || newArrivalsLoading || discountedLoading || introVideosLoading || departmentCardsLoading
+    || (!tree.hasTree && legacySeriesLoading);
+  const ordered: Entry[] = sectionsLoading
     ? []
     : layoutOn
       ? blocks
