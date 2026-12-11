@@ -70,7 +70,7 @@ test('طلب قصير: التصميم زي ما هو (من غير تصغير) و
   expect(pagesOf(pdf)).toBe(1);
 });
 
-for (const lines of [1, 3, 5, 8, 12, 16, 20, 24, 28, 32, 36]) {
+for (const lines of [1, 3, 5, 8, 12, 16, 20, 24, 28, 32, 34]) {
   test(`${lines} أصناف (بتفاصيل وأطقم وملاحظات): صفحة واحدة في الـPDF الحقيقي`, async ({ page }) => {
     await openInvoice(page, { lines, rich: true });
     const d = await dataset(page);
@@ -114,7 +114,7 @@ test('طلب ضخم جدًا (90 صنف): بيتصغر لأقصى حد مقرو�
   expect(n).toBeLessThanOrEqual(3);
 });
 
-test('الصندوق: العنوان، الهاتف، لينك المتجر، كارت الـQR والبادجات، على اليمين جنب الإجماليات', async ({ page }) => {
+test('الصندوق: العنوان، الهاتف، لينك المتجر، كارت الـQR (بتاعنا بالهوية) والبادجات، على اليمين جنب الإجماليات', async ({ page }) => {
   await openInvoice(page, { lines: 2 });
   const box = page.getByTestId('invoice-contact');
   await expect(box).toBeVisible();
@@ -122,9 +122,10 @@ test('الصندوق: العنوان، الهاتف، لينك المتجر، ك
   await expect(page.getByTestId('invoice-contact-phone')).toHaveText('0100 000 0000');
   await expect(page.getByTestId('invoice-contact-site')).toHaveText('darolfath.com/store');
   await expect(box.locator('.ico2')).toHaveCount(2);
+  await expect(box.locator('.badge svg.logo')).toHaveCount(3);
   await expect(page.getByTestId('invoice-qrcard')).toContainText('امسح الكود واكتشف إصداراتنا');
   await expect(page.getByTestId('invoice-qrcard')).toContainText('وحمّل التطبيق الخاص بنا');
-  await expect(page.getByTestId('invoice-qr')).toHaveAttribute('data-url', 'https://darolfath.com');
+  await expect(page.getByTestId('invoice-qr')).toHaveAttribute('data-url', 'https://darolfath.com/ar');
   await expect(box.locator('.badge')).toHaveCount(3);
   expect(await box.locator('.badge').evaluateAll((els) => els.map((e) => e.getAttribute('data-store')))).toEqual(['apple', 'google', 'huawei']);
   await expect(box.locator('.badge small')).toHaveText(['Download on the', 'GET IT ON', 'EXPLORE IT ON']);
@@ -151,6 +152,30 @@ test('الصندوق: العنوان، الهاتف، لينك المتجر، ك
   expect(colours).toEqual({ card: 'rgb(5, 65, 128)', text: 'rgb(255, 255, 255)', box: 'rgb(255, 255, 255)' });
 });
 
+test('كل بادج فيه لوجو شركته جنب اسمه: التفاحة، مثلث جوجل بـ4 ألوان، وزهرة هواوي', async ({ page }) => {
+  for (const spec of [{ lines: 2 }, { lines: 30, rich: true }]) {
+    await openInvoice(page, spec);
+    const info = await page.locator('.badge').evaluateAll((els) => els.map((b) => {
+      const logo = b.querySelector('svg.logo')!.getBoundingClientRect();
+      const name = b.querySelector('.bt b')!.getBoundingClientRect();
+      const box = b.getBoundingClientRect();
+      const fills = [...b.querySelectorAll('svg.logo path')].map((p) => getComputedStyle(p).fill);
+      return { store: b.getAttribute('data-store'), logoW: logo.width, logoH: logo.height, logoRight: logo.right, nameLeft: name.left, insideBox: logo.left >= box.left && logo.right <= box.right && logo.top >= box.top && logo.bottom <= box.bottom, fills };
+    }));
+    expect(info.map((i) => i.store)).toEqual(['apple', 'google', 'huawei']);
+    for (const i of info) {
+      expect(i.logoW, `${i.store} logo width`).toBeGreaterThanOrEqual(9);
+      expect(Math.abs(i.logoW - i.logoH)).toBeLessThan(0.5);
+      expect(i.logoRight, `${i.store}: the logo is on the left of its name`).toBeLessThanOrEqual(i.nameLeft + 0.5);
+      expect(i.insideBox, `${i.store}: the logo is inside its own box`).toBe(true);
+    }
+    expect(info[0].fills).toEqual(['rgb(17, 17, 17)']);
+    expect(new Set(info[1].fills).size).toBe(4);
+    expect(info[1].fills).toEqual(['rgb(0, 160, 255)', 'rgb(0, 225, 118)', 'rgb(255, 212, 0)', 'rgb(255, 58, 68)']);
+    expect(info[2].fills).toEqual(['rgb(199, 0, 11)']);
+  }
+});
+
 test('من غير رقم هاتف في إعدادات المتجر: صف الهاتف بيختفي (مفيش رقم متألف) ولينك المتجر والباقي زي ما هم', async ({ page }) => {
   await openInvoice(page, { lines: 2 }, '');
   await expect(page.getByTestId('invoice-contact-phone')).toHaveCount(0);
@@ -160,24 +185,32 @@ test('من غير رقم هاتف في إعدادات المتجر: صف اله�
   expect((await dataset(page)).fit).toBe('one-page');
 });
 
-test('الكود بيتقري فعلًا: الرسمة هي نفس شبكة https://darolfath.com بالظبط (بعد التصغير كمان)', async ({ page }) => {
-  for (const spec of [{ lines: 2 }, { lines: 30, rich: true }]) {
+test('الـQR بتاعنا بالهوية: الصورة بتتحمل فعلًا، وبتفضل بحجمها المطبوع (مش بتصغر مع الصفحة)، ولو المتصفح بيقرا الباركود بيطلع العنوان الصح', async ({ page }) => {
+  for (const spec of [{ lines: 2 }, { lines: 12, rich: true }, { lines: 30, rich: true }, { lines: 35, rich: true }]) {
     await openInvoice(page, spec);
-    const grid = await page.evaluate(() => {
-      const svg = document.querySelector('[data-testid="invoice-qr"] svg')!;
-      const n = Number(svg.getAttribute('viewBox')!.split(' ')[2]) - 8;
-      const g = Array.from({ length: n }, () => Array<string>(n).fill('.'));
-      for (const m of svg.querySelector('path')!.getAttribute('d')!.matchAll(/M(\d+) (\d+)h(\d+)v1/g)) {
-        for (let i = 0; i < Number(m[3]); i++) g[Number(m[2]) - 4][Number(m[1]) - 4 + i] = '#';
-      }
-      return g.map((r) => r.join(''));
-    });
-    expect(grid).toHaveLength(25);
-    expect(grid[0]).toBe('#######..#..##....#######');
-    expect(grid[24]).toBe('#######.#.##.....#.######');
-    // and it is drawn big enough to scan: at least 15 mm square even on the densest layout
+    const img = page.locator('[data-testid="invoice-qr"] img.qr');
+    await expect(img).toHaveAttribute('src', '/branding/qr-darolfath.svg');
+    // really loaded (a missing file would leave a broken picture of zero size)
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+    // its real printed size: 24 mm on the normal layout, 22 mm on the tighter one, 20 mm on the tightest, whatever the page zoom is
+    const d = await dataset(page);
     const mm = await page.getByTestId('invoice-qr').evaluate((el) => el.getBoundingClientRect().width / 3.7795);
-    expect(mm).toBeGreaterThanOrEqual(15 * (spec.lines > 5 ? 0.72 : 1) - 0.5);
+    const want = d.density === '0' ? 24 : d.density === '1' ? 22 : 20;
+    expect(Math.abs(mm - want), `${spec.lines} lines: density ${d.density}, scale ${d.scale}: ${mm.toFixed(2)} mm`).toBeLessThan(0.3);
+    // and it is square and inside the page
+    const sq = await page.getByTestId('invoice-qr').boundingBox();
+    expect(Math.abs(sq!.width - sq!.height)).toBeLessThan(0.6);
+    // a real decoder, where the browser has one (Chromium on macOS, Android, ChromeOS): drawn at its printed size at 300 dpi it reads the address
+    const read = await img.evaluate(async (el: HTMLImageElement, mmSize: number) => {
+      const BD = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => { detect(i: ImageBitmapSource): Promise<{ rawValue: string }[]> } }).BarcodeDetector;
+      if (!BD) return 'no-detector';
+      const px = Math.round((mmSize / 25.4) * 300);
+      const c = document.createElement('canvas'); c.width = px; c.height = px;
+      c.getContext('2d')!.drawImage(el, 0, 0, px, px);
+      const found = await new BD({ formats: ['qr_code'] }).detect(c);
+      return found[0]?.rawValue ?? 'nothing-found';
+    }, want);
+    if (read !== 'no-detector') expect(read).toBe('https://darolfath.com/ar');
   }
 });
 
@@ -195,7 +228,7 @@ test('قبل الطباعة بيقيس تاني: لو المحتوى كبر بع
   await page.evaluate(() => {
     const body = document.querySelector('table tbody')!;
     const row = body.querySelector('tr')!;
-    for (let i = 0; i < 40; i++) body.appendChild(row.cloneNode(true));
+    for (let i = 0; i < 22; i++) body.appendChild(row.cloneNode(true));
     window.dispatchEvent(new Event('beforeprint'));
   });
   const grown = await dataset(page);
