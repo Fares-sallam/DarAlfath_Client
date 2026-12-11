@@ -324,6 +324,175 @@ test('«الإجمالي بدون الشحن» بيتبع الطلب لما تف
   expect(await amount(page, 'money-total-before-shipping')).toBe(150);
 });
 
+/* ───────────────────────── offers stored with the order (the snapshot) ───────────────────────── */
+
+const OFFER_A = '11111111-1111-4111-8111-111111111111';
+const OFFER_B = '22222222-2222-4222-8222-222222222222';
+const snap = (over: Record<string, unknown> = {}) => ({
+  list_price_per_item: 40,
+  offers_applied: [{ offer_id: OFFER_A, name: 'عرض مخزَّن في الطلب', kind: 'percent', value: 15, saved_per_item: 6 }],
+  ...over,
+});
+const tableCalls = (seen: Seen[], table: string) => seen.filter((s) => s.url.includes(`/rest/v1/${table}`) && !s.url.includes('order_items('));
+
+test('طلب متسجّل فيه العرض: الاسم من الطلب نفسه، من غير ملاحظة «مستنتج»، ومن غير أي سؤال للعروض أو الأسعار', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // nothing the database could answer would explain this order: the page must not need it
+  const { seen } = await setUp(page, { offers: [], variants: [], targets: [], covers: [], orders: [order({ order_items: [item('a', snap())] })] });
+  await open(page);
+
+  await expect(page.getByTestId('money-discount-row')).toHaveCount(1);
+  await expect(page.getByTestId('money-discount-title')).toHaveText('عرض مخزَّن في الطلب');
+  await expect(page.getByTestId('money-discount-row')).toContainText('خصم 15٪');
+  await expect(page.getByTestId('money-discount-row')).toContainText('11 نسخة');
+  await expect(page.getByTestId('money-subtotal-terms')).toHaveText('(11 نسخة × 40 ج.م)');
+  expect(await amount(page, 'money-subtotal')).toBe(440);
+  expect(await amount(page, 'money-discount')).toBe(66);
+  await expect(page.getByTestId('money-inferred-note')).toHaveCount(0);
+  await expect(page.getByTestId('order-item-list-price')).toHaveText('40 ج.م');
+  await expect(page.getByTestId('order-item-offer')).toHaveAttribute('title', 'عرض مخزَّن في الطلب');
+  expect((await amount(page, 'money-subtotal')) - (await amount(page, 'money-discount')) + (await amount(page, 'money-shipping'))).toBe(await amount(page, 'money-total'));
+
+  // nothing was looked up to explain it
+  expect(tableCalls(seen, 'product_variants')).toHaveLength(0);
+  expect(tableCalls(seen, 'discount_offers')).toHaveLength(0);
+  expect(tableCalls(seen, 'discount_offer_targets')).toHaveLength(0);
+  expect(seen.some((s) => s.url.includes('/rpc/offer_preview'))).toBe(false);
+  await nothingBroken(page);
+  expect(errors).toEqual([]);
+});
+
+test('اسم العرض في الطلب يغلب اسمه الحالي، والعرض لو اتمسح أو خلص برضه ظاهر باسمه', async ({ page }) => {
+  await setUp(page, {
+    offers: [offerRow({ id: OFFER_A, name: 'اسم جديد بعد الطلب', ends_at: '2026-12-05T00:00:00Z' })],
+    orders: [order({ order_items: [item('a', snap())] })],
+  });
+  await open(page);
+  await expect(page.getByTestId('money-discount-title')).toHaveText('عرض مخزَّن في الطلب');
+  await expect(page.getByTestId('money-discount-title')).not.toContainText('اسم جديد');
+  await expect(page.getByTestId('money-inferred-note')).toHaveCount(0);
+});
+
+test('سعر الكتاب اتغيّر بعد الطلب: اللقطة هي اللي بتتصدّق مش السعر الحالي', async ({ page }) => {
+  await setUp(page, {
+    variants: [variantRow('v-a', { price: 90, base_price: 90, sale_price: 90 })],
+    orders: [order({ order_items: [item('a', snap())] })],
+  });
+  await open(page);
+  await expect(page.getByTestId('money-subtotal-terms')).toHaveText('(11 نسخة × 40 ج.م)');
+  expect(await amount(page, 'money-discount')).toBe(66);
+});
+
+test('«مفيش عرض» متسجّل: ولو في عرض شغّال سعره يطابق، مش بيتنسب له الخصم', async ({ page }) => {
+  await setUp(page, { orders: [order({ order_items: [item('a', { list_price_per_item: 34, offers_applied: [] })] })] });
+  await open(page);
+  await expect(page.getByTestId('money-discount')).toHaveText('—');
+  await expect(page.getByTestId('money-discount-row')).toHaveCount(0);
+  await expect(page.getByTestId('order-item-offer')).toHaveCount(0);
+  await expect(page.getByTestId('money-subtotal')).toContainText('374');
+  await expect(page.getByTestId('money-inferred-note')).toHaveCount(0);
+});
+
+test('عرض سعر + نسخة مجانية على نفس النسخة: شارتين على السطر وصفّين في الملخص بيجمعوا على المبلغ كله', async ({ page }) => {
+  await setUp(page, {
+    offers: [], variants: [], targets: [], covers: [],
+    orders: [order({
+      total_price: 2 * 34 + 130,
+      order_items: [
+        item('a', { quantity: 2, price_per_item: 34, ...snap() }),
+        item('g', {
+          quantity: 1, price_per_item: 0, list_price_per_item: 40,
+          offers_applied: [
+            { offer_id: OFFER_A, name: 'عرض مخزَّن في الطلب', kind: 'percent', value: 15, saved_per_item: 6 },
+            { offer_id: OFFER_B, name: 'اشترِ ٢ والتالتة مجانًا', kind: 'buy_get', get_discount: 100, buy_qty: 2, get_qty: 1, saved_per_item: 34 },
+          ],
+        }),
+      ],
+    })],
+  });
+  await open(page);
+  await expect(page.getByTestId('money-discount-row')).toHaveCount(2);
+  const titles = await page.getByTestId('money-discount-title').allInnerTexts();
+  expect(titles.sort()).toEqual(['اشترِ ٢ والتالتة مجانًا', 'عرض مخزَّن في الطلب'].sort());
+  expect(await amount(page, 'money-subtotal')).toBe(120);       // 3 copies × 40
+  expect(await amount(page, 'money-discount')).toBe(52);        // 2 × 6 + 40
+  const rows = await page.getByTestId('money-discount-amount').allInnerTexts();
+  expect(rows.map((t) => Number(/\d+(?:\.\d+)?/.exec(t.replace(/,/g, ''))![0])).reduce((a, b) => a + b, 0)).toBe(52);
+  const gift = page.getByTestId('order-item').nth(1);
+  await expect(gift.getByTestId('order-item-offer')).toHaveCount(2);
+  await expect(gift.getByTestId('order-item-list-price')).toHaveText('40 ج.م');
+  await expect(page.getByTestId('order-item-price').nth(1)).toHaveText('الكمية: 1 — مجانًا (عرض)');
+  expect((await amount(page, 'money-subtotal')) - (await amount(page, 'money-discount')) + (await amount(page, 'money-shipping'))).toBe(await amount(page, 'money-total'));
+  await expect(page.getByTestId('money-inferred-note')).toHaveCount(0);
+  await nothingBroken(page);
+});
+
+test('طلب قديم جنب سطر متسجّل: السطر القديم لسه بيتخمّن (وبتظهر الملاحظة)، والمتسجّل ما بيتغيّرش', async ({ page }) => {
+  await setUp(page, {
+    offers: [offerRow({ id: OFFER_A, name: 'عرض مخزَّن في الطلب' })],
+    targets: [{ offer_id: OFFER_A, product_id: 'pp-1', node_id: null }],
+    variants: [variantRow('v-old')],
+    covers: ['v-old'],
+    orders: [order({
+      total_price: 2 * 34 + 3 * 34 + 130,
+      order_items: [item('new', { quantity: 2, ...snap() }), item('old', { quantity: 3, price_per_item: 34 })],
+    })],
+  });
+  await open(page);
+  // the stored line shows at once; the older line's offer arrives once the lookups finish (and brings the «مستنتج» note with it)
+  await expect(page.getByTestId('money-inferred-note')).toBeVisible();
+  await expect(page.getByTestId('money-discount-row')).toHaveCount(1);          // the same offer on both: one row
+  expect(await amount(page, 'money-discount')).toBe(30);                        // 5 copies × 6
+  await expect(page.getByTestId('money-discount-row')).toContainText('5 نسخة');
+  await expect(page.getByTestId('order-item-offer')).toHaveCount(2);
+  await expect(page.getByTestId('order-item').nth(0).locator('[data-exact]')).toHaveAttribute('data-exact', 'true');
+  await expect(page.getByTestId('order-item').nth(1).locator('[data-exact]')).toHaveAttribute('data-exact', 'false');
+});
+
+const BAD_SNAPSHOT: [string, Record<string, unknown>][] = [
+  ['المجموع مش بيطابق السعر', { offers_applied: [{ offer_id: OFFER_A, name: 'x', kind: 'percent', value: 15, saved_per_item: 1 }] }],
+  ['سعر القائمة أقل من المدفوع', { list_price_per_item: 30 }],
+  ['نوع عرض غريب', { offers_applied: [{ offer_id: OFFER_A, name: 'x', kind: 'mystery', saved_per_item: 6 }] }],
+  ['الخصم نص مش رقم', { offers_applied: [{ offer_id: OFFER_A, name: 'x', kind: 'percent', saved_per_item: 'six' }] }],
+  ['قايمة العروض مش مصفوفة', { offers_applied: { 0: { name: 'x' } } }],
+  ['قايمة العروض نص', { offers_applied: '[]' }],
+  ['سعر القائمة NaN كنص', { list_price_per_item: 'abc' }],
+  ['٦ عروض', { list_price_per_item: 34, offers_applied: Array.from({ length: 6 }, () => ({ offer_id: OFFER_A, name: 'x', kind: 'percent', saved_per_item: 0 })) }],
+];
+for (const [name, over] of BAD_SNAPSHOT) {
+  test(`لقطة مش سليمة (${name}): بتتجاهل والسطر بيتحسب بالطريقة القديمة، من غير انهيار`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await setUp(page, { offers: [], orders: [order({ order_items: [item('a', { ...snap(), ...over })] })] });
+    await open(page);
+    // no offer lookup finds anything here, so nothing is credited: the order reads as full price
+    await expect(page.getByTestId('money-discount')).toHaveText('—');
+    await expect(page.getByTestId('money-discount-row')).toHaveCount(0);
+    await expect(page.getByTestId('money-subtotal')).toContainText('374');
+    await nothingBroken(page);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('اسم العرض المتسجّل فيه HTML بيظهر نص عادي (مفيش عنصر ولا سكريبت)', async ({ page }) => {
+  const evil = `<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>`;
+  await setUp(page, { orders: [order({ order_items: [item('a', snap({ offers_applied: [{ offer_id: OFFER_A, name: evil, kind: 'percent', value: 15, saved_per_item: 6 }] }))] })] });
+  await open(page);
+  await expect(page.getByTestId('money-discount-title')).toHaveText(evil);
+  await expect(page.locator('[data-testid="order-details-page"] img[src="x"]')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+});
+
+test('الصفحة بتطلب عمودين الجديدين بس بالقراءة، ومفيش أي كتابة', async ({ page }) => {
+  const { seen } = await setUp(page, { orders: [order({ order_items: [item('a', snap())] })] });
+  await open(page);
+  const detail = seen.find((s) => s.url.includes('order_items(') && s.method === 'GET');
+  expect(detail?.url).toContain('list_price_per_item');
+  expect(detail?.url).toContain('offers_applied');
+  expect(seen.filter((s) => s.method !== 'GET' && s.method !== 'HEAD' && !s.url.includes('/rpc/'))).toHaveLength(0);
+});
+
 /* ───────────────────────── hostile and broken answers ───────────────────────── */
 
 test('أسماء وأكواد فيها HTML بتظهر نص عادي (مفيش عنصر ولا سكريبت بيتنفّذ)', async ({ page }) => {

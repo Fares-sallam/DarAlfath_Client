@@ -14,7 +14,7 @@
 //     must agree (`dropCoupon: true`), and the coupon is released.
 // verify_jwt is off (like create-storefront-order): the function reads the Bearer token itself and refuses without a user.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { applyOffers, couponBlockNames, OffersError } from '../_shared/offers.ts';
+import { applyOffers, couponBlockNames, lineSnapshot, OffersError } from '../_shared/offers.ts';
 import {
   channelPrice,
   couponLoss,
@@ -271,7 +271,12 @@ Deno.serve(async (req) => {
     const writeArgs = {
       p_order_id: orderId,
       p_user_id: userId,
-      p_lines: priced.lines.map((l) => ({ product_id: l.product_id, variant_id: l.variant_id, quantity: l.quantity, price_per_item: l.price_per_item })),
+      // each line also carries what it cost before the offers and which offers lowered it (kept on a line the edit adds, so the
+      // order page can name the offer); the quote the customer sees below stays as it was
+      p_lines: priced.lines.map((l) => ({
+        product_id: l.product_id, variant_id: l.variant_id, quantity: l.quantity, price_per_item: l.price_per_item,
+        ...lineSnapshot(l),
+      })),
       p_patch: patch,
       p_shipping: totals.shipping,
       p_discount: totals.discount,
@@ -285,7 +290,7 @@ Deno.serve(async (req) => {
       if (qty > 0) previous[l.variant_id] = { quantity: qty, unit: round2((Number(l.total) || 0) / qty) };
     }
     const quote = {
-      lines: writeArgs.p_lines,
+      lines: priced.lines.map((l) => ({ product_id: l.product_id, variant_id: l.variant_id, quantity: l.quantity, price_per_item: l.price_per_item })),
       previous,
       offers: priced.applied,
       offer_savings: priced.savings,

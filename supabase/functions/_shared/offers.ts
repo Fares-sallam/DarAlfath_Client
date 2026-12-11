@@ -13,6 +13,27 @@ export interface CartLine {
   quantity: number;
   price_per_item: number;
   is_digital: boolean;
+  /**
+   * Only on lines that come back from applyOffers: what ONE copy cost before any offer, and the offers that took money off it
+   * (empty when none did). The order functions hand both to the order RPCs, which keep them on the order item so the dashboard
+   * can say exactly which offer applied instead of guessing. Absent when the database did not say (an older apply_offers):
+   * the order is then made as before, with no snapshot.
+   */
+  orig_price?: number;
+  offers?: LineOffer[];
+}
+
+/** One offer that lowered one copy of a line (as apply_offers reports it, cleaned by cleanLineOffers). */
+export interface LineOffer {
+  offer_id?: string;
+  name?: string;
+  kind: 'percent' | 'amount' | 'buy_get';
+  value?: number;
+  get_discount?: number;
+  buy_qty?: number;
+  get_qty?: number;
+  /** How much this offer took off ONE copy. */
+  saved_per_item: number;
 }
 
 export interface AppliedOffer {
@@ -69,6 +90,46 @@ export class OffersError extends Error {}
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const finiteNum = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e9 ? v : undefined);
+
+/**
+ * The offers of a line, from whatever the database sent. Anything that is not a clean offer is dropped, and a list that does
+ * not come out clean (not an array, a bad kind, a missing or negative saving) is rejected as a whole (undefined = no
+ * snapshot for this line), so a half-understood list can never be stored as if it were the whole truth.
+ */
+export function cleanLineOffers(raw: unknown): LineOffer[] | undefined {
+  if (!Array.isArray(raw) || raw.length > 5) return undefined;
+  const out: LineOffer[] = [];
+  for (const e of raw) {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) return undefined;
+    const o = e as Record<string, unknown>;
+    if (o.kind !== 'percent' && o.kind !== 'amount' && o.kind !== 'buy_get') return undefined;
+    const saved = finiteNum(o.saved_per_item);
+    if (saved === undefined || saved < 0) return undefined;
+    const item: LineOffer = { kind: o.kind, saved_per_item: round2(saved) };
+    if (typeof o.offer_id === 'string' && UUID_RE.test(o.offer_id)) item.offer_id = o.offer_id;
+    if (typeof o.name === 'string' && o.name.trim()) item.name = o.name.trim().slice(0, 200);
+    for (const k of ['value', 'get_discount', 'buy_qty', 'get_qty'] as const) {
+      const n = finiteNum(o[k]);
+      if (n !== undefined) item[k] = n;
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+/**
+ * The snapshot fields of a line, or {} when there is no usable one: both fields or neither, so a line never carries an offers
+ * list without the price it was taken from. Used on what the database sent and again where a line is handed to an order RPC.
+ */
+export function lineSnapshot(l: { orig_price?: unknown; offers?: unknown }): { orig_price?: number; offers?: LineOffer[] } {
+  const orig = finiteNum(l.orig_price);
+  const offers = cleanLineOffers(l.offers);
+  if (orig === undefined || orig < 0 || offers === undefined) return {};
+  return { orig_price: round2(orig), offers };
+}
+
 /** The database has no `apply_offers` yet (the migration is not applied): behave as before, with no offers. */
 function isMissingFunction(error: { message?: string; code?: string }): boolean {
   const text = `${error.code ?? ''} ${error.message ?? ''}`;
@@ -99,7 +160,7 @@ export async function applyOffers(
   }
 
   const res = data as {
-    lines?: { variant_id: string; product_id: string; quantity: number; price_per_item: number }[];
+    lines?: { variant_id: string; product_id: string; quantity: number; price_per_item: number; orig_price?: unknown; offers?: unknown }[];
     subtotal?: number;
     savings?: number;
     applied?: AppliedOffer[];
@@ -121,6 +182,7 @@ export async function applyOffers(
       quantity,
       price_per_item: price,
       is_digital: digitalByVariant.get(l.variant_id) === true,
+      ...lineSnapshot(l),
     };
   });
 
