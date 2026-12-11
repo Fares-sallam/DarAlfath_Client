@@ -12,6 +12,8 @@ import { APP_SHELL, LEGACY_APP_SHELL, UUID, rest, safeFilterValue, siteOrigin } 
 export const config = { runtime: 'edge' };
 
 const CACHE = 'public, s-maxage=300, stale-while-revalidate=3600';
+/** A page built without something the database should have answered (the book's copies): kept briefly, so a hiccup is not served for an hour. */
+const CACHE_DEGRADED = 'public, s-maxage=30';
 
 interface CatalogRow {
   product_id: string;
@@ -128,7 +130,7 @@ async function categoryPreview(): Promise<CatalogPreviewCategory[]> {
   return [...categories].map(([slug, name]) => ({ slug, name })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 }
 
-async function seoFor(kind: string, params: URLSearchParams, origin: string): Promise<{ seo: Seo; status: number; book?: SeoBook; initialHtml?: string; preloadHtml?: string } | null> {
+async function seoFor(kind: string, params: URLSearchParams, origin: string): Promise<{ seo: Seo; status: number; book?: SeoBook; initialHtml?: string; preloadHtml?: string; degraded?: boolean } | null> {
   if (kind === 'book') {
     const id = params.get('id') ?? '';
     if (!UUID.test(id)) return { seo: notFound(origin), status: 404 };
@@ -136,7 +138,8 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
     // The database didn't answer: leave the app to show the book as it always did.
     if (book === undefined) return null;
     if (book === null) return { seo: notFound(origin), status: 404 };
-    return { seo: bookSeo(book, origin), status: 200, book };
+    // inStock is null only when the copies could not be read (the page then has no price or availability)
+    return { seo: bookSeo(book, origin), status: 200, book, degraded: book.inStock === null };
   }
 
   if (kind === 'books' && params.get('ebook') === '1' && !['category', 'series', 'node', 'q', 'sort', 'type', 'author', 'min', 'max', 'available', 'sale', 'view'].some((key) => (params.get(key) ?? '') !== '')) {
@@ -288,7 +291,7 @@ export default async function handler(request: Request): Promise<Response> {
       status: found.status,
       headers: {
         'content-type': 'text/html; charset=utf-8',
-        'cache-control': found.status === 200 ? CACHE : 'public, s-maxage=60',
+        'cache-control': found.status !== 200 ? 'public, s-maxage=60' : found.degraded ? CACHE_DEGRADED : CACHE,
         ...(found.seo.noindex ? { 'x-robots-tag': 'noindex' } : {}),
       },
     });

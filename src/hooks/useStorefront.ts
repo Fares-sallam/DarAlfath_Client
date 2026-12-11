@@ -40,6 +40,7 @@ type PublicCatalogRow = {
   main_image_url?: string | null;
   /** The cover the admin set — the catalog's main_image_url prefers gallery rows over it. */
   cover_url?: string | null;
+  isbn?: string | null;
   category_name?: string | null;
   category_slug?: string | null;
   type?: string | null;
@@ -131,6 +132,7 @@ function normalizeProduct(row: PublicCatalogRow, stats?: ReviewStats): ProductIt
     title: row.title || 'كتاب بدون عنوان',
     author: row.author || 'دار الفتح',
     description: row.description || null,
+    isbn: row.isbn?.trim() || null,
     cover_url: mainImage,
     main_image_url: mainImage,
     images: parseImages(row.images, mainImage),

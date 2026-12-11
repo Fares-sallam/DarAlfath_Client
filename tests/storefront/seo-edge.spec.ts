@@ -1177,3 +1177,67 @@ test('الدالة بتقرا صفحة التطبيق من app.html (الاسم 
     world.restore();
   }
 });
+
+// ── PR #3 review follow-ups: cache of a page built without the copies, brand/category only on a Product, sold-out print + e-book ──
+
+const PRINT_EG = { product_id: ID, is_available: true, available_stock: 7, is_digital: false, country_code: 'EG', currency: 'EGP', price: 35, new_price: 35 };
+const EBOOK_EG = { product_id: ID, is_available: true, available_stock: null, is_digital: true, country_code: 'EG', currency: 'EGP', price: 20, new_price: 20 };
+
+async function bookPage(variants: Rows[string]) {
+  const world = mockWorld({ products_public_catalog: [BOOK], product_variants_public: variants });
+  try {
+    const res = await pageHandler(request(`/api/page?kind=book&id=${ID}`));
+    return { status: res.status, cache: res.headers.get('cache-control') ?? '', html: await res.text() };
+  } finally {
+    world.restore();
+  }
+}
+
+test('كتاب: لو نسخ الكتاب ما اتقرتش (عطل مؤقت) الصفحة بتتخزن ثواني بس، مش ساعة', async () => {
+  const failed = await bookPage('fail');
+  expect(failed.status).toBe(200);
+  expect(failed.cache).toBe('public, s-maxage=30');
+  expect(failed.cache).not.toContain('stale-while-revalidate');
+  expect((jsonLd(failed.html)[0] as any).offers).toBeUndefined();
+
+  // answered normally = the long cache, whatever the answer says: in stock, sold out, digital only, or a book with no copies at all
+  for (const [label, rows] of [['متوفر', [PRINT_EG]], ['نافد', [{ ...PRINT_EG, is_available: false, available_stock: 0 }]], ['رقمي فقط', [EBOOK_EG]], ['بلا نسخ', []]] as const) {
+    const page = await bookPage([...rows]);
+    expect(page.cache, label).toBe('public, s-maxage=300, stale-while-revalidate=3600');
+  }
+});
+
+test('كتاب: brand وcategory (من Product) مش بيطلعوا إلا مع العرض اللي بيخلّيه Product', async () => {
+  const withOffer = (jsonLd((await bookPage([PRINT_EG])).html)[0]) as any;
+  expect(withOffer['@type']).toEqual(['Product', 'Book']);
+  expect(withOffer.brand).toEqual({ '@type': 'Brand', name: 'دار الفتح للنشر والتوزيع' });
+  expect(withOffer.category).toBe('Media > Books');
+
+  const soldOut = (jsonLd((await bookPage([{ ...PRINT_EG, is_available: false, available_stock: 0 }])).html)[0]) as any;
+  expect(soldOut['@type']).toEqual(['Product', 'Book']); // a sold-out print copy is still a Product with an offer
+  expect(soldOut.brand).toBeDefined();
+
+  for (const rows of [[EBOOK_EG], [], 'fail'] as const) {
+    const plain = (jsonLd((await bookPage(rows as Rows[string])).html)[0]) as any;
+    expect(plain['@type']).toBe('Book');
+    expect(Object.keys(plain)).not.toContain('brand');
+    expect(Object.keys(plain)).not.toContain('category');
+    expect(Object.keys(plain)).not.toContain('offers');
+    expect(plain.publisher).toBeDefined(); // what a Book does have stays
+  }
+});
+
+test('كتاب: الورقي نافد والإلكتروني متاح: عرض OutOfStock، الإلكتروني متاح، ومفيش شحن ولا دفع عند الاستلام', async () => {
+  const page = await bookPage([{ ...PRINT_EG, is_available: false, available_stock: 0 }, EBOOK_EG]);
+  const ld = jsonLd(page.html)[0] as any;
+  expect(ld['@type']).toEqual(['Product', 'Book']);
+  expect(ld.offers).toMatchObject({ price: 35, priceCurrency: 'EGP', availability: 'https://schema.org/OutOfStock' });
+  expect(ld.workExample?.[0].bookFormat).toBe('https://schema.org/EBook');
+  expect(page.html).toContain('النسخة الورقية غير متاحة حاليًا');
+  expect(page.html).toContain('متوفر في نسخة إلكترونية');
+  expect(page.html).not.toContain('متوفر بسعر');
+  expect(page.html).not.toContain('الصيغ المتاحة: نسخة ورقية');
+  expect(page.html).not.toContain('يُشحن إلى جميع محافظات مصر');
+  expect(page.html).not.toContain('الدفع عند الاستلام');
+  expect(page.html).toContain('كيف أقرأ النسخة الإلكترونية');
+});

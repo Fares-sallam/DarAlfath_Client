@@ -88,6 +88,8 @@ export interface ProductItem {
   title: string;
   author: string;
   description?: string | null;
+  /** The book's ISBN as the catalog has it (structured data only). */
+  isbn?: string | null;
   cover_url?: string | null;
   main_image_url?: string | null;
   images?: string[];

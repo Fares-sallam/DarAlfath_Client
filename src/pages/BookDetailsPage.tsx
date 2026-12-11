@@ -132,6 +132,7 @@ export default function BookDetailsPage() {
             author: product.author,
             description: product.description,
             coverUrl: product.cover_url,
+            isbn: product.isbn,
             categoryName: product.category_name,
             categorySlug: product.category_slug,
             minPrice: product.min_price,

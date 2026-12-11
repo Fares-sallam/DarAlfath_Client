@@ -468,8 +468,8 @@ export function bookSeo(book: SeoBook, origin: string): Seo {
     ...(author ? { author: { '@type': 'Person', name: author } } : {}),
     ...(book.isbn ? { isbn: book.isbn } : {}),
     publisher: { '@type': 'Organization', name: SITE_NAME },
-    brand: { '@type': 'Brand', name: SITE_NAME },
-    category: GOOGLE_BOOK_CATEGORY,
+    // brand and category exist on Product, not on a plain Book (schema.org): they go out only with the offer that makes it a Product
+    ...(offers ? { brand: { '@type': 'Brand', name: SITE_NAME }, category: GOOGLE_BOOK_CATEGORY } : {}),
     ...(book.hasEbook ? { workExample: [{ '@type': 'Book', bookFormat: 'https://schema.org/EBook', name: `${title} (نسخة إلكترونية)`, inLanguage: 'ar', url }] } : {}),
     ...(offers ? { offers } : {}),
   };

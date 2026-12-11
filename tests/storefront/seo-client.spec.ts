@@ -140,3 +140,18 @@ test('الصفحات الثابتة: لكل واحدة عنوان ووصف خا�
     expect(h.robots, path).toContain('index');
   }
 });
+
+// Edge and app must describe a book the same way once the page has loaded: a book with an ISBN keeps it (the server sends it; the app used to drop it).
+test('صفحة الكتاب: الـISBN اللي بعتناه من السيرفر بيفضل في البيانات المنظمة بعد تحميل التطبيق', async ({ page }) => {
+  await page.goto('/');
+  const withIsbn = await page.evaluate(async () => {
+    const { supabase } = await import('/src/lib/supabase.ts');
+    const { data } = await supabase.from('products_public_catalog').select('product_id, isbn').eq('country_code', 'EG').not('isbn', 'is', null).limit(1);
+    return (data ?? [])[0] as { product_id: string; isbn: string } | undefined;
+  });
+  test.skip(!withIsbn, 'no book with an ISBN in the catalog');
+  await page.goto(`/book/${withIsbn!.product_id}`);
+  await expect.poll(async () => (await head(page)).ld.some((d) => d.offers && d.name), { timeout: 25_000 }).toBe(true);
+  const book = (await head(page)).ld.find((d) => d.offers && d.name) as any;
+  expect(book.isbn).toBe(withIsbn!.isbn.trim());
+});
