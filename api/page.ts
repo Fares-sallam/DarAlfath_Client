@@ -6,7 +6,7 @@
  * Anything that goes wrong falls back to the plain app HTML, so a page never breaks because of this.
  */
 import { booksListSeo, bookSeo, catalogInitialHtml, escapeHtml, itemListLd, injectBookInitialHtml, injectInitialHtml, injectSeo, linksInitialHtml, linksPageSeo, nodePagePath, physicalOfferFromVariants, staticSeo, titleFor, type CatalogPreviewBook, type CatalogPreviewCategory, type LinksPageSeoSource, type Seo, type SeoBook } from '../src/lib/seo';
-import { desktopHeroImage, mobileHeroImage } from '../src/lib/heroImage';
+import { heroImageSources } from '../src/lib/heroImage';
 import { APP_SHELL, LEGACY_APP_SHELL, UUID, rest, safeFilterValue, siteOrigin } from './_shared';
 
 export const config = { runtime: 'edge' };
@@ -205,8 +205,8 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
   if (kind === 'home') {
     const [books, slides] = await Promise.all([
       catalogPreview(),
-      rest<{ image_url: string; image_url_mobile: string | null }>(
-        'home_hero_slides?select=image_url,image_url_mobile&order=sort_order.asc&limit=1', 1500,
+      rest<{ image_url: string; image_url_mobile: string | null; image_url_dark: string | null; image_url_mobile_dark: string | null }>(
+        'home_hero_slides?select=image_url,image_url_mobile,image_url_dark,image_url_mobile_dark&order=sort_order.asc&limit=1', 1500,
       ),
     ]);
     const first = slides?.[0];
@@ -218,12 +218,18 @@ async function seoFor(kind: string, params: URLSearchParams, origin: string): Pr
         return '';
       }
     };
-    const desktop = first?.image_url ? desktopHeroImage(first.image_url) : null;
-    const mobile = first?.image_url_mobile ? mobileHeroImage(first.image_url_mobile) : desktop;
+    const preloads = first?.image_url ? [false, true].flatMap((dark) => {
+      const sources = heroImageSources(first, dark);
+      const scheme = dark ? 'dark' : 'light';
+      return [
+        preload(sources.desktop, `(min-width: 641px) and (prefers-color-scheme: ${scheme})`),
+        preload(sources.mobile ?? sources.desktop, `(max-width: 640px) and (prefers-color-scheme: ${scheme})`),
+      ];
+    }) : [];
     return {
       seo: staticSeo('home', origin), status: 200,
       initialHtml: catalogInitialHtml('home', origin, { books }),
-      preloadHtml: [desktop && preload(desktop, '(min-width: 641px)'), mobile && preload(mobile, '(max-width: 640px)')].filter(Boolean).join('\n    '),
+      preloadHtml: preloads.filter(Boolean).join('\n    '),
     };
   }
 

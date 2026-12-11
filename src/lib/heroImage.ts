@@ -17,3 +17,16 @@ export function sizedHeroImage(src: string, width: number, height: number): stri
 
 export const desktopHeroImage = (src: string) => sizedHeroImage(src, 1920, 823);
 export const mobileHeroImage = (src: string) => sizedHeroImage(src, 1200, 1200);
+
+interface HeroImageVariants {
+  image_url: string;
+  image_url_mobile: string | null;
+  image_url_dark: string | null;
+  image_url_mobile_dark: string | null;
+}
+
+export function heroImageSources(slide: HeroImageVariants, dark: boolean) {
+  const desktop = (dark && slide.image_url_dark) || slide.image_url;
+  const mobile = (dark && (slide.image_url_mobile_dark || slide.image_url_dark)) || slide.image_url_mobile;
+  return { desktop: desktopHeroImage(desktop), mobile: mobile ? mobileHeroImage(mobile) : null };
+}
