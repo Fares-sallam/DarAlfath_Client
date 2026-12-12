@@ -411,6 +411,18 @@ export function bookSummaryFor(book: Pick<SeoBook, 'title' | 'author' | 'categor
   return parts.join(' ');
 }
 
+/**
+ * The ISBN-13 in structured data, or nothing: Google validates the check digit and flags a book whose `isbn` is not a real ISBN-13
+ * (Search Console: «إنّ قيمة ISBN13 للكتاب "isbn" غير صالحة»; one catalog entry had 12 digits). Digits only, no hyphens.
+ * An unreadable value stays on the page as the owner typed it; only the markup leaves it out.
+ */
+export function validIsbn13(value: string | null | undefined): string | null {
+  const digits = (value ?? '').replace(/[\s-]/g, '');
+  if (!/^\d{13}$/.test(digits)) return null;
+  const sum = [...digits].reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
+  return sum % 10 === 0 ? digits : null;
+}
+
 /** Google's product category for a printed or digital book ("Media > Books", id 784). A store category name is not a valid value there. */
 export const GOOGLE_BOOK_CATEGORY = 'Media > Books';
 /** Policy page text (src/data/policies.ts, section "returns"): a print book can be returned within 14 days of receiving it. */
@@ -466,7 +478,7 @@ export function bookSeo(book: SeoBook, origin: string): Seo {
     description,
     url,
     ...(author ? { author: { '@type': 'Person', name: author } } : {}),
-    ...(book.isbn ? { isbn: book.isbn } : {}),
+    ...(validIsbn13(book.isbn) ? { isbn: validIsbn13(book.isbn) } : {}),
     publisher: { '@type': 'Organization', name: SITE_NAME },
     // brand and category exist on Product, not on a plain Book (schema.org): they go out only with the offer that makes it a Product
     ...(offers ? { brand: { '@type': 'Brand', name: SITE_NAME }, category: GOOGLE_BOOK_CATEGORY } : {}),

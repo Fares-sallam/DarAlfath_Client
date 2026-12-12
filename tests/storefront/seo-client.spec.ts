@@ -146,12 +146,14 @@ test('صفحة الكتاب: الـISBN اللي بعتناه من السيرف�
   await page.goto('/');
   const withIsbn = await page.evaluate(async () => {
     const { supabase } = await import('/src/lib/supabase.ts');
-    const { data } = await supabase.from('products_public_catalog').select('product_id, isbn').eq('country_code', 'EG').not('isbn', 'is', null).limit(1);
-    return (data ?? [])[0] as { product_id: string; isbn: string } | undefined;
+    const { data } = await supabase.from('products_public_catalog').select('product_id, isbn').eq('country_code', 'EG').not('isbn', 'is', null).limit(200);
+    // a book whose ISBN-13 is real (one with a mistyped number correctly sends none)
+    const valid = (value: string) => { const d = value.replace(/[\s-]/g, ''); return /^\d{13}$/.test(d) && [...d].reduce((t, c, i) => t + Number(c) * (i % 2 ? 3 : 1), 0) % 10 === 0; };
+    return (data ?? []).find((row: { isbn: string }) => valid(row.isbn)) as { product_id: string; isbn: string } | undefined;
   });
   test.skip(!withIsbn, 'no book with an ISBN in the catalog');
   await page.goto(`/book/${withIsbn!.product_id}`);
   await expect.poll(async () => (await head(page)).ld.some((d) => d.offers && d.name), { timeout: 25_000 }).toBe(true);
   const book = (await head(page)).ld.find((d) => d.offers && d.name) as any;
-  expect(book.isbn).toBe(withIsbn!.isbn.trim());
+  expect(book.isbn).toBe(withIsbn!.isbn.replace(/[\s-]/g, ''));
 });

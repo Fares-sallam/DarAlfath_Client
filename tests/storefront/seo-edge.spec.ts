@@ -7,7 +7,7 @@ import sitemapHandler from '../../api/sitemap';
 import robotsHandler from '../../api/robots';
 import llmsHandler from '../../api/llms';
 import { heroImageSources, sizedHeroImage } from '../../src/lib/heroImage';
-import { bookDescriptionFor, bookSeo, bookTitleFor, bookInitialHtml, injectSeo, jsonLdText, physicalOfferFromVariants, previewImage, shorten, staticSeo } from '../../src/lib/seo';
+import { bookDescriptionFor, bookSeo, bookTitleFor, bookInitialHtml, injectSeo, jsonLdText, physicalOfferFromVariants, previewImage, shorten, staticSeo, validIsbn13 } from '../../src/lib/seo';
 
 // The edge functions in /api, run here with a made-up database and index.html (no network, nothing real is read):
 // what a search engine or a link preview is sent for a book, a category and the main pages.
@@ -119,7 +119,7 @@ test('كتاب: عنوان ووصف وصورة مصغّرة ورابط أساس�
     expect(product['@type']).toEqual(['Product', 'Book']);
     expect(product.name).toBe(BOOK.title);
     expect(product.author).toEqual({ '@type': 'Person', name: BOOK.author });
-    expect(product.isbn).toBe(BOOK.isbn);
+    expect(product.isbn).toBe(BOOK.isbn); // already digits only and valid
     // Prices differ by country: the home market's row is the one used.
     expect(product.offers).toMatchObject({ '@type': 'Offer', price: 35, priceCurrency: 'EGP', availability: 'https://schema.org/InStock' });
     expect(crumbs.itemListElement.map((i: any) => i.name)).toEqual(['الرئيسية', 'المتجر', 'الكتب', 'منهج الدورة الصيفية', BOOK.title]);
@@ -1240,4 +1240,28 @@ test('كتاب: الورقي نافد والإلكتروني متاح: عرض Ou
   expect(page.html).not.toContain('يُشحن إلى جميع محافظات مصر');
   expect(page.html).not.toContain('الدفع عند الاستلام');
   expect(page.html).toContain('كيف أقرأ النسخة الإلكترونية');
+});
+
+
+// Search Console: «إنّ قيمة ISBN13 للكتاب "isbn" غير صالحة» for a catalog entry with 12 digits. Only a real ISBN-13 (right length, right check digit) goes into the markup.
+test('ISBN: الصحيح بيطلع أرقام بس، والغلط (12 رقم، رقم تحقق غلط، حروف، فاضي) مبيطلعش في البيانات المنظمة', () => {
+  expect(validIsbn13('978-977-6824-20-1')).toBe('9789776824201'); // hyphens are removed
+  expect(validIsbn13(' 9781234567897 ')).toBe('9781234567897');
+  expect(validIsbn13('978-977-8661-0-0')).toBeNull(); // the real catalog entry with only 12 digits
+  expect(validIsbn13('978-977-6824-20-2')).toBeNull(); // wrong check digit
+  expect(validIsbn13('978977682420')).toBeNull(); // 12 digits
+  expect(validIsbn13('97897768242011')).toBeNull(); // 14 digits
+  expect(validIsbn13('978-977-6824-2X-1')).toBeNull(); // not digits
+  expect(validIsbn13('')).toBeNull();
+  expect(validIsbn13(null)).toBeNull();
+  expect(validIsbn13(undefined)).toBeNull();
+});
+
+test('ISBN: كتاب رقمه غلط يطلع من غير isbn، وباقي بياناته (العرض والتوفر) زي ما هي', () => {
+  const base = { id: ID, title: 'كتاب', physicalOffer: { price: 17, currency: 'EGP', inStock: true } };
+  const bad = (bookSeo({ ...base, isbn: '978-977-8661-0-0' }, 'https://darolfath.com').jsonLd as Record<string, any>[])[0];
+  expect('isbn' in bad).toBe(false);
+  expect(bad.offers).toMatchObject({ '@type': 'Offer', price: 17, availability: 'https://schema.org/InStock' });
+  const good = (bookSeo({ ...base, isbn: '978-977-6824-20-1' }, 'https://darolfath.com').jsonLd as Record<string, any>[])[0];
+  expect(good.isbn).toBe('9789776824201');
 });
