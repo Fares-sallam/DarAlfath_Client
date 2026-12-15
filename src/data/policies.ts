@@ -32,7 +32,7 @@ import type { PolicySection } from '@/types/store';
 /** Shown on the policies page and referenced from within the policy text
  *  itself ("سيظهر تاريخ آخر تحديث في أعلى هذه الصفحة") — bump this on any
  *  substantive edit to privacy/terms content, not on typo fixes. */
-export const POLICIES_LAST_UPDATED = '23 أغسطس 2026';
+export const POLICIES_LAST_UPDATED = '15 ديسمبر 2026';
 
 export const policySections: PolicySection[] = [
   {
@@ -95,6 +95,7 @@ export const policySections: PolicySection[] = [
         heading: 'نطاق هذه السياسة',
         paragraphs: [
           'تُطبَّق هذه السياسة على استخدامك لموقع دار الفتح الإلكتروني وتطبيقها على الهواتف الذكية (يُشار إليهما معًا بـ"الخدمة")، سواء كنت تتصفح كزائر أو تتسوق كعميل مسجَّل.',
+          'التطبيق باسم «دار الفتح» (Dar Al-Fath)، والجهة المطوِّرة والمشغِّلة للخدمة والمسؤولة عن معالجة بياناتك هي: دار الفتح للنشر والتوزيع. للتواصل: info@daralfath.com.',
           'باستخدامك للخدمة فإنك توافق على جمع بياناتك واستخدامها وفق ما هو موضح في هذه السياسة. إن كنت لا توافق على أي بند منها، نرجو التوقف عن استخدام الخدمة والتواصل معنا.',
         ],
       },
