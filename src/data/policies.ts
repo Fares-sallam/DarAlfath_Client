@@ -32,7 +32,7 @@ import type { PolicySection } from '@/types/store';
 /** Shown on the policies page and referenced from within the policy text
  *  itself ("سيظهر تاريخ آخر تحديث في أعلى هذه الصفحة") — bump this on any
  *  substantive edit to privacy/terms content, not on typo fixes. */
-export const POLICIES_LAST_UPDATED = '15 ديسمبر 2026';
+export const POLICIES_LAST_UPDATED = '23 ديسمبر 2026';
 
 export const policySections: PolicySection[] = [
   {
@@ -67,6 +67,7 @@ export const policySections: PolicySection[] = [
         points: [
           'يمكن طلب إرجاع الكتاب الورقي خلال ١٤ يومًا من الاستلام، بشرط أن يكون في حالته الأصلية وغير متضرر.',
           'في حال وصول المنتج معيبًا أو مختلفًا عمّا تم طلبه، يتحمل المتجر تكلفة الإرجاع والاستبدال بالكامل.',
+          'في حال إرجاع كتاب سليم مطابق للطلب، يتحمل العميل تكلفة شحن الإرجاع، ولا توجد أي رسوم أخرى.',
           'يتم رد المبلغ بنفس وسيلة الدفع الأصلية خلال مدة لا تتجاوز ١٤ يوم عمل من استلام واستعراض المنتج المرتجَع.',
         ],
       },
