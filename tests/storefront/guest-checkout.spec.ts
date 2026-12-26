@@ -128,7 +128,7 @@ test('زائر يدفع أونلاين (Paymob): بعد تأكيد الدفع ب
   await fillCheckoutSteps(page, { email: 'guest@example.com' });
   await skipBehindTurnstile(page);
   await page.getByTestId('checkout-step-3').getByRole('radio', { name: /محفظة إلكترونية|بطاقة ائتمان/ }).first().click();
-  await page.getByRole('button', { name: 'الدفع عبر Paymob' }).click();
+  await page.getByRole('button', { name: 'ادفع الآن' }).click();
 
   await expect(page.getByTestId('order-confirmed')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('order-confirmed')).toContainText('ORD-PAID-0002');

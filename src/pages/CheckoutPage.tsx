@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Check, CheckCircle2, CreditCard, ExternalLink, Loader2, LogIn, PackageCheck, Phone, Smartphone, Tag, Truck, UserRound, X, Zap } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { OrnamentDivider } from '@/components/Ornament';
+import PaymentMethodPicker from '@/components/PaymentMethodPicker';
 import TurnstileWidget, { TURNSTILE_SITE_KEY, type TurnstileHandle } from '@/components/TurnstileWidget';
 import { usePrivateSeo } from '@/hooks/useSeo';
 import { useCart } from '@/contexts/CartContext';
@@ -394,7 +395,7 @@ export default function CheckoutPage() {
             return;
           }
 
-          setPaymobStatusMsg('جارٍ إنتظار تأكيد الدفع من Paymob...');
+          setPaymobStatusMsg('جارٍ انتظار تأكيد الدفع...');
         }
       } catch (e) {
         console.warn('[checkout] poll exception:', e);
@@ -469,7 +470,7 @@ export default function CheckoutPage() {
         });
 
         if (error || !data?.paymentUrl || !data?.merchantOrderId) {
-          let errMsg = 'تعذر بدء عملية الدفع عبر Paymob.';
+          let errMsg = 'تعذر بدء عملية الدفع.';
           const ctx = (error as { context?: Response } | null)?.context;
           if (ctx) {
             try {
@@ -905,21 +906,11 @@ export default function CheckoutPage() {
                     ) : availablePaymentMethods.length === 0 ? (
                       <p className="checkout-field__error">لا تتوفر حاليًا طريقة دفع إلكتروني للكتب الرقمية. تواصل مع الدعم.</p>
                     ) : (
-                      <div className="variant-selector__grid" role="radiogroup" aria-label="طريقة الدفع">
-                        {availablePaymentMethods.map((method) => (
-                          <button
-                            key={method.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={selectedPaymentId === method.id}
-                            className={selectedPaymentId === method.id ? 'variant-pill active' : 'variant-pill'}
-                            onClick={() => setSelectedPaymentId(method.id)}
-                          >
-                            <span>{method.method_name}</span>
-                            <small>{selectedPaymentId === method.id ? 'محدد الآن' : method.provider.startsWith('paymob') ? 'Paymob' : method.provider}</small>
-                          </button>
-                        ))}
-                      </div>
+                      <PaymentMethodPicker
+                        methods={availablePaymentMethods}
+                        selectedId={selectedPaymentId}
+                        onSelect={setSelectedPaymentId}
+                      />
                     )}
                   </div>
 
@@ -1049,7 +1040,7 @@ export default function CheckoutPage() {
                   >
                     {submitting
                       ? (isPaymob ? 'جاري التحويل لبوابة الدفع...' : 'جاري تسجيل الطلب...')
-                      : (isPaymob ? 'الدفع عبر Paymob' : 'تأكيد الطلب')}
+                      : (isPaymob ? 'ادفع الآن' : 'تأكيد الطلب')}
                   </button>
                 </>
               ) : (
@@ -1083,7 +1074,7 @@ export default function CheckoutPage() {
               </a>
             )}
             <p className="paymob-modal__hint">
-              لا تغلق هذه الصفحة. سنحدّث الحالة فور تأكيد Paymob للعملية.
+              لا تغلق هذه الصفحة. سنحدّث الحالة فور تأكيد عملية الدفع.
             </p>
             <button
               type="button"

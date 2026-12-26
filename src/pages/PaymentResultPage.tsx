@@ -147,7 +147,7 @@ export default function PaymentResultPage() {
           <div className="empty-state">
             <Loader2 size={48} className="paymob-modal__spinner" />
             <h3>جارٍ التحقق من عملية الدفع</h3>
-            <p>برجاء الانتظار قليلاً... نتأكد من Paymob مباشرةً.</p>
+            <p>برجاء الانتظار قليلاً... نتأكد من حالة الدفع.</p>
           </div>
         </section>
       </div>
