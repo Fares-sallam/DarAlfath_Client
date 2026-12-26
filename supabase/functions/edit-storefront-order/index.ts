@@ -266,7 +266,13 @@ Deno.serve(async (req) => {
     const isEgypt = !order.country_code || order.country_code.toUpperCase() === 'EG';
     const shipping = pickShipping({ hasPhysical: priced.lines.length > 0, isEgypt, freeThreshold, subtotal: priced.subtotal, rate });
 
-    const totals = editTotals({ lines: priced.lines, shipping, coupon, loss });
+    // «رسوم تحصيل»: an order keeps the percentage it was placed with
+    const { data: feeRow, error: feeError } = await supabase.from('orders').select('cod_fee_percent').eq('id', orderId).maybeSingle();
+    if (feeError) {
+      console.error('[edit-order] collection fee read failed:', feeError.message);
+      return fail('FAILED', 'تعذر قراءة الطلب. حاول مرة أخرى بعد قليل.', 500);
+    }
+    const totals = editTotals({ lines: priced.lines, shipping, coupon, loss, codFeePercent: Number(feeRow?.cod_fee_percent) || 0 });
     const couponId = totals.coupon?.kept ? totals.coupon.id : null;
     const writeArgs = {
       p_order_id: orderId,
@@ -297,6 +303,7 @@ Deno.serve(async (req) => {
       subtotal: totals.subtotal,
       discount: totals.discount,
       shipping: totals.shipping,
+      cod_fee: totals.cod_fee,
       total: totals.total,
       previous_total: Number(order.total_price) || 0,
       coupon: totals.coupon,

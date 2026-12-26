@@ -32,7 +32,7 @@ import type { PolicySection } from '@/types/store';
 /** Shown on the policies page and referenced from within the policy text
  *  itself ("سيظهر تاريخ آخر تحديث في أعلى هذه الصفحة") — bump this on any
  *  substantive edit to privacy/terms content, not on typo fixes. */
-export const POLICIES_LAST_UPDATED = '23 ديسمبر 2026';
+export const POLICIES_LAST_UPDATED = '26 ديسمبر 2026';
 
 export const policySections: PolicySection[] = [
   {
@@ -226,6 +226,7 @@ export const policySections: PolicySection[] = [
         heading: 'الطلبات والدفع',
         points: [
           'يمكن الدفع عند الاستلام (للطلبات التي تشمل منتجات ورقية داخل الدول المتاحة لهذه الخدمة)، أو إلكترونيًا ببطاقة بنكية أو Apple Pay أو محفظة إلكترونية، عبر مزوّد الدفع Paymob.',
+          'عند اختيار الدفع عند الاستلام تُضاف «رسوم تحصيل» بنسبة ١٪ من إجمالي الطلب (بعد الخصم وشامل الشحن)، وتظهر في ملخص الطلب قبل تأكيده.',
           'تأكيد الطلب لا يعني بالضرورة توفر جميع المنتجات؛ في حال عدم التوفر، سيتم إخطارك واسترداد المبلغ المدفوع عن الجزء غير المتاح.',
           'نحتفظ بحق رفض أو إلغاء أي طلب يُشتبه في كونه احتياليًا أو مخالفًا لهذه الشروط، مع إخطارك ورد أي مبلغ مدفوع.',
         ],

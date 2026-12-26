@@ -175,6 +175,7 @@ export default function OrdersPage() {
                     <div>
                       <span>الإجمالي</span>
                       <b>{formatMoney(order.total_price, currency)}</b>
+                      {Number(order.cod_fee) > 0 ? <small>شامل رسوم تحصيل {formatMoney(Number(order.cod_fee), currency)}</small> : null}
                     </div>
                   </div>
 

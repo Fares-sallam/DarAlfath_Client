@@ -885,6 +885,7 @@ export type PaymentMethodItem = {
   id: string;
   provider: string;
   method_name: string;
+  config?: Record<string, unknown> | null;
 };
 
 // apple_iap / google_iap are native-app-only checkout methods (they invoke
@@ -904,7 +905,7 @@ export function usePaymentMethods() {
       try {
         const { data, error } = await supabase
           .from('payment_methods')
-          .select('id, provider, method_name')
+          .select('id, provider, method_name, config')
           .eq('is_active', true)
           .not('provider', 'in', `(${WEB_UNSUPPORTED_PROVIDERS.join(',')})`)
           .order('method_name');

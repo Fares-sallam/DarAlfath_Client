@@ -97,10 +97,16 @@ export interface EditTotals {
   subtotal: number;
   discount: number;
   shipping: number;
+  /** the collection fee of a cash-on-delivery order, already inside `total` */
+  cod_fee: number;
   total: number;
   /** the coupon the order holds, and whether it stays on it */
   coupon: { id: string; code: string; kept: boolean; reason: string | null } | null;
 }
+
+/** «رسوم تحصيل»: the same rounding (to the piaster) as the database trigger on orders. */
+export const collectionFee = (base: number, percent: number): number =>
+  percent > 0 && base > 0 ? Math.round(base * percent + 1e-9) / 100 : 0;
 
 /**
  * The new order totals. `shipping` is what the cart costs to ship before any coupon; a kept free-shipping coupon removes it.
@@ -111,6 +117,8 @@ export function editTotals(p: {
   shipping: number;
   coupon: HeldCoupon | null;
   loss: string | null;
+  /** the percentage the order was placed with (0 = no collection fee) */
+  codFeePercent?: number;
 }): EditTotals {
   const subtotal = round2(p.lines.reduce((s, l) => s + l.price_per_item * l.quantity, 0));
   let discount = 0;
@@ -124,7 +132,8 @@ export function editTotals(p: {
     subtotal,
     discount,
     shipping,
-    total: round2(subtotal - discount + shipping),
+    cod_fee: collectionFee(round2(subtotal - discount + shipping), p.codFeePercent ?? 0),
+    total: round2(subtotal - discount + shipping + collectionFee(round2(subtotal - discount + shipping), p.codFeePercent ?? 0)),
     coupon: p.coupon ? { id: p.coupon.id, code: p.coupon.code, kept: p.loss === null, reason: p.loss } : null,
   };
 }

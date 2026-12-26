@@ -5,6 +5,7 @@ import { Check, CheckCircle2, CreditCard, ExternalLink, Loader2, LogIn, PackageC
 import { useQueryClient } from '@tanstack/react-query';
 import { OrnamentDivider } from '@/components/Ornament';
 import PaymentMethodPicker from '@/components/PaymentMethodPicker';
+import { COLLECTION_FEE_NAME, collectionFee, feePercentLabel, feePercentOf } from '@/lib/codFee';
 import TurnstileWidget, { TURNSTILE_SITE_KEY, type TurnstileHandle } from '@/components/TurnstileWidget';
 import { usePrivateSeo } from '@/hooks/useSeo';
 import { useCart } from '@/contexts/CartContext';
@@ -245,6 +246,10 @@ export default function CheckoutPage() {
     : 0;
   const discountAmount = appliedCoupon?.calculatedAmount ?? 0;
   const adjustedTotal = Math.max(0, subtotal - subtotalDiscount + adjustedShipping);
+  // «رسوم تحصيل»: على الدفع عند الاستلام بس، من إجمالي الطلب (بعد الخصم وشامل الشحن).
+  const feePercent = feePercentOf(selectedMethod);
+  const codFeeAmount = collectionFee(adjustedTotal, feePercent);
+  const payableTotal = adjustedTotal + codFeeAmount;
 
   // An offer in the cart that does not allow a coupon code: the box stays usable (a coupon for one particular book still works on
   // the other books), but the customer is told about the offer; the server answers for the code that is typed.
@@ -565,6 +570,9 @@ export default function CheckoutPage() {
                 <div>
                   <span>الإجمالي</span>
                   <b>{formatMoney(submittedOrder.total_price, submittedOrder.countries?.currency_symbol || currencySymbol)}</b>
+                  {Number(submittedOrder.cod_fee) > 0 ? (
+                    <small data-testid="confirmed-cod-fee">شامل {COLLECTION_FEE_NAME} {formatMoney(Number(submittedOrder.cod_fee), submittedOrder.countries?.currency_symbol || currencySymbol)}</small>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -985,9 +993,18 @@ export default function CheckoutPage() {
                   )}
                 </b>
               </div>
+              {codFeeAmount > 0 ? (
+                <div className="order-summary__fee" data-testid="order-cod-fee">
+                  <span>
+                    {COLLECTION_FEE_NAME}
+                    <small className="order-summary__fee-note">{feePercentLabel(feePercent)} من إجمالي الطلب</small>
+                  </span>
+                  <b>{formatMoney(codFeeAmount, currencySymbol)}</b>
+                </div>
+              ) : null}
               <div className="order-summary__total">
                 <span>الإجمالي النهائي</span>
-                <b>{formatMoney(adjustedTotal, currencySymbol)}</b>
+                <b>{formatMoney(payableTotal, currencySymbol)}</b>
               </div>
 
               <div className="availability-chip">

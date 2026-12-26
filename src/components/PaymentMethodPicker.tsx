@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Check, CreditCard, HandCoins, Wallet } from 'lucide-react';
 import { LinkIcon } from '@/components/links/linkIcons';
 import type { PaymentMethodItem } from '@/hooks/useStorefront';
+import { COLLECTION_FEE_NAME, feePercentLabel, feePercentOf } from '@/lib/codFee';
 
 /** The picture and the one line that tell a customer what each way of paying means. */
 function lookOf(provider: string): { icon: ReactNode; note: string } {
@@ -46,6 +47,9 @@ export default function PaymentMethodPicker({ methods, selectedId, onSelect }: P
             <span className="pay-method__text">
               <b className="pay-method__name">{shownName(method.method_name)}</b>
               <small className="pay-method__note">{note}</small>
+              {feePercentOf(method) > 0 ? (
+                <small className="pay-method__fee">+ {COLLECTION_FEE_NAME} {feePercentLabel(feePercentOf(method))}</small>
+              ) : null}
             </span>
           </button>
         );

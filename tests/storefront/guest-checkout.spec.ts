@@ -118,6 +118,8 @@ test('زائر يطلب دفع عند الاستلام: الطلب بيتبعت 
   const order = sent.find((s) => s.fn === 'create-storefront-order')!;
   expect(order.body.customer).toMatchObject({ fullName: 'سارة محمود حسن', phone: '01012345678', email: '', governorate: 'القاهرة', city: 'مدينة نصر' });
   expect(order.body.paymentType).toBe('cod');
+  // the page says it showed «رسوم تحصيل», so the server may add it
+  expect(order.body.codFeeShown).toBe(true);
   // The cart is emptied once the order is in.
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('daralfath_client_cart') || '[]').length)).toBe(0);
 });

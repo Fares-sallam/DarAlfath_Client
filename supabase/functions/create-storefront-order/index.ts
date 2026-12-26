@@ -349,7 +349,7 @@ Deno.serve(async (req) => {
 
     const { data: paymentMethodRow, error: paymentMethodError } = await supabase
       .from('payment_methods')
-      .select('id, provider, is_active')
+      .select('id, provider, is_active, config')
       .eq('id', paymentMethodId)
       .maybeSingle();
 
@@ -651,12 +651,22 @@ Deno.serve(async (req) => {
       }
     }
 
+    // ── «رسوم تحصيل» (نسبة على وسيلة الدفع نفسها) ─────────────────────────────
+    // Only from a client that says it showed the fee before confirming (the website, and app versions that
+    // know it): nobody is charged an amount their screen didn't show. The database works out the amount from
+    // the order's own lines, discount and shipping, and adds it to total_price (trigger on orders).
+    const feePercent = Number((paymentMethodRow.config as { fee_percent?: unknown } | null)?.fee_percent) || 0;
+    if (feePercent > 0 && body.codFeeShown === true) {
+      const { error: feeError } = await supabase.from('orders').update({ cod_fee_percent: feePercent }).eq('id', rpcData.id);
+      if (feeError) console.error('[create-order] collection fee not applied:', feeError.message);
+    }
+
     // ── Fetch the full order (with joins) to return to the client ─────────────
     const { data: orderRow, error: fetchError } = await supabase
       .from('orders')
       .select(`
         id, user_id, country_id, status, total_price, shipping_cost,
-        discount_amount, payment_status, tracking_number,
+        discount_amount, cod_fee, payment_status, tracking_number,
         shipping_address, notes, created_at, updated_at,
         countries(name, currency_symbol),
         payment_methods(method_name, provider),

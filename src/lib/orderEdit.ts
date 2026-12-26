@@ -154,6 +154,8 @@ export interface EditQuote {
   subtotal: number;
   discount: number;
   shipping: number;
+  /** «رسوم تحصيل» على الإجمالي الجديد (0 لو الطلب من غيرها) */
+  cod_fee?: number;
   total: number;
   previous_total: number;
   /** the coupon the order holds: whether it stays on it after the change, and why not */
@@ -187,6 +189,7 @@ export function readQuote(raw: unknown): EditQuote | null {
     subtotal: money(q.subtotal),
     discount: money(q.discount),
     shipping: money(q.shipping),
+    cod_fee: money(q.cod_fee),
     total: money(q.total),
     previous_total: money(q.previous_total),
     coupon: c && typeof c.id === 'string' ? { id: c.id, code: String(c.code ?? ''), kept: c.kept === true, reason: typeof c.reason === 'string' ? c.reason : null } : null,

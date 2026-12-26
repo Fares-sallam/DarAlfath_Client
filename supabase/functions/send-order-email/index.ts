@@ -92,7 +92,7 @@ Deno.serve(async (req) => {
     const { data: orderRow, error: fetchErr } = await supabase
       .from('orders')
       .select(`
-        id, total_price, shipping_cost, discount_amount, payment_status,
+        id, total_price, shipping_cost, discount_amount, cod_fee, payment_status,
         shipping_address, notes,
         countries(name, currency_symbol),
         payment_methods(method_name, provider),
@@ -118,6 +118,7 @@ Deno.serve(async (req) => {
       total_price:     Number(orderRow.total_price) || 0,
       shipping_cost:   Number(orderRow.shipping_cost) || 0,
       discount_amount: Number(orderRow.discount_amount) || 0,
+      cod_fee:         Number(orderRow.cod_fee) || 0,
       payment_status:  orderRow.payment_status ?? 'pending',
       payment_method_name: (orderRow.payment_methods as { method_name?: string } | null)?.method_name ?? 'غير محدد',
       customer_name:   ship.name  ?? 'عميل',

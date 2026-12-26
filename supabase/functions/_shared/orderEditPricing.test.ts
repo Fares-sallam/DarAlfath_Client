@@ -3,7 +3,7 @@ import {
   channelPrice,
   couponEffect,
   couponLoss,
-  editTotals,
+  editTotals, collectionFee,
   mergeRequested,
   pickShipping,
   type HeldCoupon,
@@ -64,11 +64,19 @@ Deno.test('pickShipping: nothing for e-books, free past the offer in Egypt only,
 });
 
 Deno.test('editTotals: books − coupon + shipping', () => {
-  assertEquals(editTotals({ lines, shipping: 45, coupon: null, loss: null }), { subtotal: 250, discount: 0, shipping: 45, total: 295, coupon: null });
+  assertEquals(editTotals({ lines, shipping: 45, coupon: null, loss: null }), { subtotal: 250, discount: 0, shipping: 45, cod_fee: 0, total: 295, coupon: null });
   assertEquals(editTotals({ lines, shipping: 45, coupon: base, loss: null }), {
-    subtotal: 250, discount: 25, shipping: 45, total: 270, coupon: { id: 'c1', code: 'SAVE', kept: true, reason: null },
+    subtotal: 250, discount: 25, shipping: 45, cod_fee: 0, total: 270, coupon: { id: 'c1', code: 'SAVE', kept: true, reason: null },
   });
   assertEquals(editTotals({ lines, shipping: 45, coupon: { ...base, type: 'شحن مجاني' }, loss: null }).total, 250, 'a kept free-shipping coupon removes the shipping');
+});
+
+Deno.test('editTotals: the collection fee of a cash order is on the total after the coupon, shipping included', () => {
+  const t = editTotals({ lines, shipping: 45, coupon: base, loss: null, codFeePercent: 1 });
+  assertEquals([t.cod_fee, t.total], [2.7, 272.7]);
+  // to the piaster, like the database: 314.5 at 1% is 3.15, not 3.14
+  assertEquals(collectionFee(314.5, 1), 3.15);
+  assertEquals(collectionFee(0, 1), 0);
 });
 
 Deno.test('editTotals: a coupon that would be lost is left out and says why', () => {

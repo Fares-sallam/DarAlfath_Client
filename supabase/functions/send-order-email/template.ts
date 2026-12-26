@@ -29,6 +29,8 @@ export type OrderData = {
   total_price:    number;
   shipping_cost:  number;
   discount_amount: number;
+  /** «رسوم تحصيل» (cash on delivery), already inside total_price */
+  cod_fee?:       number;
   payment_status: string;
   payment_method_name: string;
   customer_name:  string;
@@ -89,6 +91,7 @@ export function buildEmailHtml(order: OrderData, audience: 'customer' | 'admin',
     totalRow('الإجمالي الفرعي', formatMoney(subtotal, order.currency), { first: true }),
     hasDiscount ? totalRow('الخصم', `- ${formatMoney(order.discount_amount, order.currency)}`, { color: '#16a34a' }) : '',
     totalRow('الشحن', order.shipping_cost > 0 ? formatMoney(order.shipping_cost, order.currency) : 'مجاني'),
+    Number(order.cod_fee) > 0 ? totalRow('رسوم تحصيل', formatMoney(Number(order.cod_fee), order.currency)) : '',
     totalRow('الإجمالي النهائي', formatMoney(order.total_price, order.currency), { strong: true, last: true, color: '#0f172a' }),
   ].join('');
 

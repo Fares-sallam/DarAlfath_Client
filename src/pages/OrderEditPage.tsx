@@ -214,6 +214,9 @@ function Workspace({ order, lines, currency }: { order: StorefrontOrder; lines: 
               <div className="cart-summary__row" data-testid="oe-coupon"><span>كود الخصم {quote.coupon.code}</span><b>- {formatMoney(quote.discount, currency)}</b></div>
             ) : null}
             <div className="cart-summary__row"><span>الشحن</span><b>{quote.shipping === 0 ? 'مجاني' : formatMoney(quote.shipping, currency)}</b></div>
+            {Number(quote.cod_fee) > 0 ? (
+              <div className="cart-summary__row" data-testid="oe-cod-fee"><span>رسوم تحصيل</span><b>{formatMoney(Number(quote.cod_fee), currency)}</b></div>
+            ) : null}
             <div className="cart-summary__row cart-summary__row--total" data-testid="oe-total">
               <span>الإجمالي بعد التعديل</span>
               <b>{formatMoney(quote.total, currency)}</b>

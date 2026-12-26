@@ -33,6 +33,8 @@ export type StorefrontOrder = {
   total_price: number;
   shipping_cost: number;
   discount_amount: number;
+  /** «رسوم تحصيل» (الدفع عند الاستلام)؛ داخلة في total_price */
+  cod_fee?: number;
   payment_status: string;
   tracking_number?: string | null;
   shipping_company_id?: string | null;
@@ -122,6 +124,8 @@ export async function createStorefrontOrder(input: StorefrontOrderInput) {
     shipping: input.shipping,
     couponCode: input.couponCode?.trim() || null,
     turnstileToken: input.turnstileToken ?? null,
+    // الصفحة دي بتعرض «رسوم تحصيل» قبل التأكيد، فالسيرفر يضيفها (اللي مبيعرضهاش مبتتحسبش عليه)
+    codFeeShown: true,
     items: input.items.map((item) => ({
       key: item.key,
       product_id: item.product_id,
@@ -186,6 +190,7 @@ export async function fetchCustomerOrders(userId?: string, email?: string) {
     total_price,
     shipping_cost,
     discount_amount,
+    cod_fee,
     payment_status,
     tracking_number,
     shipping_address,
