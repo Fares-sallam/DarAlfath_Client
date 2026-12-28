@@ -13,7 +13,7 @@ import { APP_SHELL, LEGACY_APP_SHELL } from '../../api/_shared';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 type Rule = { source: string; destination?: string; headers?: { key: string; value: string }[]; has?: unknown; missing?: unknown };
-const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')) as { rewrites: Rule[]; redirects: Rule[]; headers: Rule[] };
+const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')) as { trailingSlash?: boolean; rewrites: Rule[]; redirects: Rule[]; headers: Rule[] };
 
 test('vercel.json: كل مسار مالوش صفحة بيروح لـ app.html، والجذر لدالة صفحة الروابط، والمتجر لدالة الرئيسية', () => {
   const rewrites = config.rewrites;
@@ -77,6 +77,16 @@ test('vercel.json: صفحات الزائر الخاصة (سلة، دفع، حس�
 test('vercel.json: ملف app.html نفسه مش صفحة تظهر في نتايج البحث', () => {
   const rule = config.headers.find((h) => h.source === '/app.html');
   expect(rule?.headers?.some((h) => h.key === 'X-Robots-Tag' && /noindex/.test(h.value))).toBe(true);
+});
+
+test('vercel.json: العنوان اللي في آخره شرطة (/store/) بيتحوّل لنفسه من غير الشرطة بدل ما يقع في 404', () => {
+  // The rewrites above are exact: without this, Vercel matches `/store/` against none of them and answers it with the 404 rule.
+  // (`routeOf` below tolerates a closing slash, so it cannot catch this by itself.)
+  expect(config.trailingSlash).toBe(false);
+  // a redirect that sends to an address ending in a slash would now go round in circles
+  for (const rule of config.redirects) {
+    if (rule.destination !== '/') expect(rule.destination, rule.source).not.toMatch(/\/($|\?)/);
+  }
 });
 
 /** A production-style build (VERCEL set) or a plain one, into a folder of its own. */
